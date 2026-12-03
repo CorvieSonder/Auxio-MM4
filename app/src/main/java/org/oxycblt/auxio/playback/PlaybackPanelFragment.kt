@@ -34,33 +34,53 @@ import androidx.core.view.updatePadding
 import androidx.dynamicanimation.animation.SpringForce
 import androidx.fragment.app.activityViewModels
 import androidx.fragment.app.viewModels
+import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import dagger.hilt.android.AndroidEntryPoint
+import javax.inject.Inject
 import kotlin.math.abs
 import org.oxycblt.auxio.R
 import org.oxycblt.auxio.databinding.FragmentPlaybackPanelBinding
 import org.oxycblt.auxio.detail.DetailViewModel
+import org.oxycblt.auxio.home.HomeViewModel
 import org.oxycblt.auxio.list.ListViewModel
+import org.oxycblt.auxio.music.MusicViewModel
+import org.oxycblt.auxio.music.PlaylistDecision
+import org.oxycblt.auxio.music.delete.DeleteSongsDialog
+import org.oxycblt.auxio.music.mood.MoodEditDialog
+import org.oxycblt.auxio.music.rating.RatingDialog
+import org.oxycblt.auxio.music.rating.RatingRepository
 import org.oxycblt.auxio.music.resolve
 import org.oxycblt.auxio.music.resolveNames
+import org.oxycblt.auxio.music.ringtone.setAsRingtone
+import org.oxycblt.auxio.playback.bar.NowPlayingBar
+import org.oxycblt.auxio.playback.bar.NowPlayingBarRequests
+import org.oxycblt.auxio.playback.bar.NowPlayingBarSettings
 import org.oxycblt.auxio.playback.queue.QueueViewModel
+import org.oxycblt.auxio.playback.quick.QuickSettingsSheet
+import org.oxycblt.auxio.playback.sleep.SleepTimer
 import org.oxycblt.auxio.playback.sleep.SleepTimerDialog
-import org.oxycblt.auxio.playback.speed.SpeedPitchDialog
 import org.oxycblt.auxio.playback.state.RepeatMode
+import org.oxycblt.auxio.playback.ui.PlaybackOverlayController
 import org.oxycblt.auxio.playback.ui.StyledSeekBar
 import org.oxycblt.auxio.playback.ui.stepper.Direction
 import org.oxycblt.auxio.playback.ui.stepper.StepperOverlay
 import org.oxycblt.auxio.playback.ui.swiper.CarouselTransformer
 import org.oxycblt.auxio.playback.ui.swiper.CoverPagerAdapter
 import org.oxycblt.auxio.playback.ui.swiper.UserAwarePagerCallback
+import org.oxycblt.auxio.ui.UISettings
 import org.oxycblt.auxio.ui.ViewBindingFragment
+import org.oxycblt.auxio.util.collect
 import org.oxycblt.auxio.util.collectImmediately
 import org.oxycblt.auxio.util.dampen
 import org.oxycblt.auxio.util.recycler
+import org.oxycblt.auxio.util.share
 import org.oxycblt.auxio.util.showToast
 import org.oxycblt.auxio.util.smoothScrollByPageTo
 import org.oxycblt.auxio.util.systemBarInsetsCompat
 import org.oxycblt.musikr.MusicParent
+import org.oxycblt.musikr.Playlist
 import org.oxycblt.musikr.Song
+import org.oxycblt.musikr.tag.Name
 import timber.log.Timber as L
 
 /**
@@ -76,14 +96,26 @@ class PlaybackPanelFragment :
     ViewBindingFragment<FragmentPlaybackPanelBinding>(),
     Toolbar.OnMenuItemClickListener,
     StyledSeekBar.Listener,
-    StepperOverlay.Listener {
+    StepperOverlay.Listener,
+    RatingRepository.Listener,
+    NowPlayingBarSettings.Listener {
     private val coverPagerAdapter = CoverPagerAdapter(this)
     private val playbackModel: PlaybackViewModel by activityViewModels()
     private val detailModel: DetailViewModel by activityViewModels()
     private val listModel: ListViewModel by activityViewModels()
     private val queueModel: QueueViewModel by viewModels()
+    private val musicModel: MusicViewModel by activityViewModels()
+    private val homeModel: HomeViewModel by activityViewModels()
+    @Inject lateinit var sleepTimer: SleepTimer
+    @Inject lateinit var ratingRepository: RatingRepository
+    @Inject lateinit var barSettings: NowPlayingBarSettings
+    @Inject lateinit var barRequests: NowPlayingBarRequests
+    @Inject lateinit var uiSettings: UISettings
     private var equalizerLauncher: ActivityResultLauncher<Intent>? = null
     private var userAwarePagerCallback: UserAwarePagerCallback? = null
+    // Only set in the landscape layout, where the controls are laid over the cover.
+    private var overlayController: PlaybackOverlayController? = null
+    private var overlayBottomPadding = 0
 
     override fun onCreateBinding(inflater: LayoutInflater) =
         FragmentPlaybackPanelBinding.inflate(inflater)
@@ -102,16 +134,45 @@ class PlaybackPanelFragment :
             }
 
         // --- UI SETUP ---
+        overlayBottomPadding = binding.playbackOverlayBottom?.paddingBottom ?: 0
         binding.root.setOnApplyWindowInsetsListener { view, insets ->
             val bars = insets.systemBarInsetsCompat
-            view.updatePadding(bottom = bars.bottom)
+            val overlayBottom = binding.playbackOverlayBottom
+            if (overlayBottom != null) {
+                // Let the cover use the full height; only the controls stay clear of the bars.
+                overlayBottom.updatePadding(bottom = bars.bottom + overlayBottomPadding)
+            } else {
+                view.updatePadding(bottom = bars.bottom)
+            }
             insets
         }
 
-        binding.playbackToolbar.apply {
+        // Each of these changes would rebuild the action buttons, so only do that once.
+        binding.playbackToolbar.batchUpdate {
             setNavigationOnClickListener { playbackModel.openMain() }
             setOnMenuItemClickListener(this@PlaybackPanelFragment)
+            if (binding.playbackOverlayTop == null) {
+                // The actions sit in their own row below the title.
+                setActionsBelow()
+            } else {
+                // Over the cover there is no room for a title: the actions sit beside the handle.
+                title = null
+                setActionsFitInline()
+            }
+            setOverflowIntoMenu {
+                // The song menu lists the actions that are hidden or do not fit.
+                barRequests.onBar = binding.playbackToolbar.actionItemIds
+            }
+            applyBarActions()
         }
+        val overlayTop = binding.playbackOverlayTop
+        val overlayBottom = binding.playbackOverlayBottom
+        if (overlayTop != null && overlayBottom != null) {
+            val cornerRadius =
+                if (uiSettings.roundMode) COVER_CORNER_DP * resources.displayMetrics.density else 0f
+            overlayController = PlaybackOverlayController(overlayTop, overlayBottom, cornerRadius)
+        }
+        barSettings.registerListener(this)
 
         binding.playbackPager?.apply {
             // intentional LTR override since thepager is a chronological element
@@ -169,11 +230,7 @@ class PlaybackPanelFragment :
         }
         binding.playbackSkipNext.setOnClickListener { playbackModel.next() }
         binding.playbackShuffle.setOnClickListener { playbackModel.toggleShuffled() }
-        binding.playbackMore?.setOnClickListener {
-            playbackModel.song.value?.let {
-                listModel.openMenu(R.menu.playback_song, it, PlaySong.ByItself)
-            }
-        }
+        binding.playbackMore?.setOnClickListener { openSongMenu() }
 
         // --- VIEWMODEL SETUP --
         collectImmediately(playbackModel.song, ::updateSong)
@@ -183,6 +240,10 @@ class PlaybackPanelFragment :
         collectImmediately(playbackModel.isPlaying, ::updatePlaying)
         collectImmediately(playbackModel.isShuffled, ::updateShuffled)
         collectImmediately(playbackModel.pagerQueue, ::updatePager)
+        collectImmediately(sleepTimer.state, ::updateSleepTimer)
+        ratingRepository.addListener(this)
+        collect(playbackModel.equalizerRequest.flow, ::handleEqualizerRequest)
+        collect(barRequests.request.flow, ::handleBarRequest)
     }
 
     // FIXME: Old code!! Maybe not necessary anymore?
@@ -221,6 +282,8 @@ class PlaybackPanelFragment :
     //    }
 
     override fun onDestroyBinding(binding: FragmentPlaybackPanelBinding) {
+        ratingRepository.removeListener(this)
+        barSettings.unregisterListener(this)
         equalizerLauncher = null
         binding.playbackRepeat.clearPendingIcon()
         binding.playbackSong.isSelected = false
@@ -229,40 +292,165 @@ class PlaybackPanelFragment :
         binding.playbackToolbar.setOnMenuItemClickListener(null)
         userAwarePagerCallback?.release()
         binding.playbackPager?.adapter = null
+        overlayController = null
     }
 
-    override fun onMenuItemClick(item: MenuItem): Boolean {
-        if (item.itemId == R.id.action_open_equalizer) {
-            // Launch the system equalizer app, if possible.
-            L.d("Launching equalizer")
-            val equalizerIntent =
-                Intent(AudioEffect.ACTION_DISPLAY_AUDIO_EFFECT_CONTROL_PANEL)
-                    // Provide audio session ID so the equalizer can show options for this app
-                    // in particular.
-                    .putExtra(AudioEffect.EXTRA_AUDIO_SESSION, playbackModel.currentAudioSessionId)
-                    // Signal music type so that the equalizer settings are appropriate for
-                    // music playback.
-                    .putExtra(AudioEffect.EXTRA_CONTENT_TYPE, AudioEffect.CONTENT_TYPE_MUSIC)
-            try {
-                requireNotNull(equalizerLauncher) { "Equalizer panel launcher was not available" }
-                    .launch(equalizerIntent)
-            } catch (e: ActivityNotFoundException) {
-                requireContext().showToast(R.string.err_no_app)
+    override fun onBarActionsChanged() {
+        applyBarActions()
+    }
+
+    /** Show the bar actions in the order chosen by the user, leaving out the hidden ones. */
+    private fun applyBarActions() {
+        val context = requireContext()
+        val toolbar = requireBinding().playbackToolbar
+        val menu = NowPlayingBar.inflate(context)
+        val itemIds = NowPlayingBar.shownItemIds(context, menu, barSettings.barActions)
+        toolbar.batchUpdate {
+            arrangeMenuItems(menu, itemIds)
+            // The last actions give way first when they do not all fit.
+            setOverflowPriority(itemIds.filter { it != NowPlayingBar.MORE_ITEM_ID }.reversed())
+        }
+        // A new menu starts with the default icons.
+        updateSleepTimer(sleepTimer.state.value)
+        updateRating(playbackModel.song.value)
+    }
+
+    private fun handleBarRequest(itemId: Int?) {
+        if (itemId != null) {
+            barRequests.request.consume()
+            runAction(itemId)
+        }
+    }
+
+    override fun onMenuItemClick(item: MenuItem) = runAction(item.itemId)
+
+    /**
+     * Run a bar action, from the bar or from the song menu it was moved into.
+     *
+     * @param itemId The menu item ID of the action.
+     * @return Whether the action was known.
+     */
+    private fun runAction(itemId: Int): Boolean {
+        when (itemId) {
+            R.id.action_quick_settings ->
+                QuickSettingsSheet().show(childFragmentManager, QuickSettingsSheet.TAG)
+            R.id.action_sleep_timer ->
+                SleepTimerDialog().show(childFragmentManager, SleepTimerDialog.TAG)
+            R.id.action_playlist_add -> playbackModel.song.value?.let(musicModel::addToPlaylist)
+            R.id.action_artist_details -> navigateToCurrentArtist()
+            R.id.action_album_details -> navigateToCurrentAlbum()
+            R.id.action_genre_details -> navigateToCurrentGenre()
+            R.id.action_save_queue ->
+                musicModel.createPlaylist(
+                    songs = playbackModel.queue,
+                    reason = PlaylistDecision.New.Reason.SAVE_QUEUE,
+                )
+            R.id.action_settings -> homeModel.showSettings()
+            R.id.action_rate ->
+                playbackModel.song.value?.let {
+                    RatingDialog.from(it).show(childFragmentManager, RatingDialog.TAG)
+                }
+            R.id.action_share -> playbackModel.song.value?.let { requireContext().share(it) }
+            // Song menu actions that the user moved onto the bar.
+            R.id.action_detail -> playbackModel.song.value?.let(detailModel::showSong)
+            R.id.action_open_equalizer -> openEqualizer()
+            R.id.action_edit_moods ->
+                playbackModel.song.value?.let {
+                    MoodEditDialog.from(listOf(it)).show(childFragmentManager, MoodEditDialog.TAG)
+                }
+            R.id.action_ringtone ->
+                playbackModel.song.value?.let { requireContext().setAsRingtone(it) }
+            R.id.action_delete_song ->
+                playbackModel.song.value?.let {
+                    DeleteSongsDialog.from(listOf(it), playbackModel.parent.value as? Playlist)
+                        .show(childFragmentManager, DeleteSongsDialog.TAG)
+                }
+            R.id.action_song_menu -> openSongMenu()
+            else -> return false
+        }
+        return true
+    }
+
+    private fun navigateToCurrentGenre() {
+        val song = playbackModel.song.value ?: return
+        // A song without a genre tag is still given a placeholder genre.
+        val genres = song.genres.filter { it.name is Name.Known }
+        when (genres.size) {
+            0 -> requireContext().showToast(R.string.err_no_genres)
+            1 -> detailModel.showGenre(genres.first())
+            else -> {
+                val context = requireContext()
+                MaterialAlertDialogBuilder(context)
+                    .setTitle(R.string.lbl_genres)
+                    .setItems(genres.map { it.name.resolve(context) }.toTypedArray()) { _, which ->
+                        detailModel.showGenre(genres[which])
+                    }
+                    .setNegativeButton(R.string.lbl_cancel, null)
+                    .show()
             }
-            return true
         }
+    }
 
-        if (item.itemId == R.id.action_speed_pitch) {
-            SpeedPitchDialog().show(childFragmentManager, SpeedPitchDialog.TAG)
-            return true
+    private fun openSongMenu() {
+        playbackModel.song.value?.let {
+            listModel.openMenu(R.menu.playback_song, it, PlaySong.ByItself)
         }
+    }
 
-        if (item.itemId == R.id.action_sleep_timer) {
-            SleepTimerDialog().show(childFragmentManager, SleepTimerDialog.TAG)
-            return true
+    private fun handleEqualizerRequest(request: Unit?) {
+        if (request != null) {
+            playbackModel.equalizerRequest.consume()
+            openEqualizer()
         }
+    }
 
-        return false
+    private fun openEqualizer() {
+        // Launch the system equalizer app, if possible.
+        L.d("Launching equalizer")
+        val equalizerIntent =
+            Intent(AudioEffect.ACTION_DISPLAY_AUDIO_EFFECT_CONTROL_PANEL)
+                // Provide audio session ID so the equalizer can show options for this app
+                // in particular.
+                .putExtra(AudioEffect.EXTRA_AUDIO_SESSION, playbackModel.currentAudioSessionId)
+                // Signal music type so that the equalizer settings are appropriate for
+                // music playback.
+                .putExtra(AudioEffect.EXTRA_CONTENT_TYPE, AudioEffect.CONTENT_TYPE_MUSIC)
+        try {
+            requireNotNull(equalizerLauncher) { "Equalizer panel launcher was not available" }
+                .launch(equalizerIntent)
+        } catch (e: ActivityNotFoundException) {
+            requireContext().showToast(R.string.err_no_app)
+        }
+    }
+
+    override fun onRatingsChanged() {
+        updateRating(playbackModel.song.value)
+    }
+
+    private fun updateRating(song: Song?) {
+        requireBinding()
+            .playbackToolbar
+            .setMenuItemIcon(
+                R.id.action_rate,
+                if (song?.let(ratingRepository::ratingOf) != null) {
+                    ratingRepository.symbol.icon
+                } else {
+                    ratingRepository.symbol.outlineIcon
+                },
+            )
+    }
+
+    private fun updateSleepTimer(state: SleepTimer.State) {
+        requireBinding()
+            .playbackToolbar
+            .setMenuItemIcon(
+                R.id.action_sleep_timer,
+                if (state is SleepTimer.State.Off) {
+                    R.drawable.ic_sleep_24
+                } else {
+                    R.drawable.ic_sleep_on_24
+                },
+            )
     }
 
     override fun onSeekConfirmed(positionDs: Long) {
@@ -278,6 +466,7 @@ class PlaybackPanelFragment :
         val binding = requireBinding()
         val context = requireContext()
         L.d("Updating song display: $song")
+        updateRating(song)
         binding.playbackSong.text = song.name.resolve(context)
         binding.playbackArtist.text = song.artists.resolveNames(context)
         binding.playbackAlbum?.text = song.album.name.resolve(context)
@@ -287,6 +476,10 @@ class PlaybackPanelFragment :
     private fun updateParent(parent: MusicParent?) {
         val binding = requireBinding()
         val context = requireContext()
+        if (overlayController != null) {
+            // The landscape overlay has no title or subtitle.
+            return
+        }
         binding.playbackToolbar.subtitle =
             parent?.run { name.resolve(context) } ?: context.getString(R.string.lbl_all_songs)
     }
@@ -408,5 +601,14 @@ class PlaybackPanelFragment :
             Direction.FORWARDS -> playbackModel.stepForward()
             Direction.BACKWARDS -> playbackModel.stepBackwards()
         }
+    }
+
+    override fun onSingleTap() {
+        overlayController?.toggle()
+    }
+
+    private companion object {
+        // Matches the ExtraLarge corner of the covers in the pager (item_cover.xml).
+        const val COVER_CORNER_DP = 28f
     }
 }

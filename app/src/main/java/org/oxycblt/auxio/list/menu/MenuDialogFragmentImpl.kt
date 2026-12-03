@@ -23,6 +23,7 @@ import androidx.fragment.app.activityViewModels
 import androidx.fragment.app.viewModels
 import androidx.navigation.fragment.navArgs
 import dagger.hilt.android.AndroidEntryPoint
+import javax.inject.Inject
 import org.oxycblt.auxio.R
 import org.oxycblt.auxio.databinding.DialogMenuBinding
 import org.oxycblt.auxio.detail.DetailViewModel
@@ -40,6 +41,9 @@ import org.oxycblt.auxio.music.tree.PlaylistFolderViewModel
 import org.oxycblt.auxio.music.tree.PlaylistTreeViewModel
 import org.oxycblt.auxio.playback.PlaySong
 import org.oxycblt.auxio.playback.PlaybackViewModel
+import org.oxycblt.auxio.playback.bar.NowPlayingBar
+import org.oxycblt.auxio.playback.bar.NowPlayingBarRequests
+import org.oxycblt.auxio.playback.bar.NowPlayingBarSettings
 import org.oxycblt.auxio.playback.formatDurationMs
 import org.oxycblt.auxio.util.getPlural
 import org.oxycblt.auxio.util.share
@@ -66,9 +70,33 @@ class SongMenuDialogFragment : MenuDialogFragment<Menu.ForSong>() {
     private val musicModel: MusicViewModel by activityViewModels()
     private val playbackModel: PlaybackViewModel by activityViewModels()
     private val args: SongMenuDialogFragmentArgs by navArgs()
+    @Inject lateinit var barSettings: NowPlayingBarSettings
+    @Inject lateinit var barRequests: NowPlayingBarRequests
+    private var barItemIds = setOf<Int>()
 
     override val parcel
         get() = args.parcel
+
+    override fun editMenu(menu: Menu.ForSong, builder: android.view.Menu) {
+        if (menu.res != R.menu.playback_song) {
+            return
+        }
+        // The playback panel menu lists every action that is not on its bar right now, hidden or
+        // not fitting, in the order the user chose for the bar.
+        val entries =
+            NowPlayingBar.songMenuEntries(
+                requireContext(),
+                barSettings.barActions,
+                barRequests.onBar,
+            )
+        builder.clear()
+        for (entry in entries) {
+            builder
+                .add(android.view.Menu.NONE, entry.itemId, android.view.Menu.NONE, entry.title)
+                .icon = entry.icon
+        }
+        barItemIds = entries.filter { it.fromBar }.mapTo(mutableSetOf()) { it.itemId }
+    }
 
     // Nothing to disable in song menus.
     override fun getDisabledItemIds(menu: Menu.ForSong) = setOf<Int>()
@@ -111,6 +139,7 @@ class SongMenuDialogFragment : MenuDialogFragment<Menu.ForSong>() {
             R.id.action_rate ->
                 RatingDialog.from(menu.song).show(parentFragmentManager, RatingDialog.TAG)
             R.id.action_detail -> detailModel.showSong(menu.song)
+            R.id.action_open_equalizer -> playbackModel.openEqualizer()
             R.id.action_delete_song ->
                 // Only the playback panel has this item, so a playlist being played is the
                 // one the song can be removed from.
@@ -124,6 +153,7 @@ class SongMenuDialogFragment : MenuDialogFragment<Menu.ForSong>() {
                         (menu.playWith as? PlaySong.FromPlaylist)?.which,
                     )
                     .show(parentFragmentManager, DeleteSongsDialog.TAG)
+            in barItemIds -> barRequests.run(item.itemId)
             else -> error("Unexpected menu item selected $item")
         }
     }

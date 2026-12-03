@@ -25,6 +25,8 @@
         android:layout_width="0dp"
         android:layout_height="0dp"
         android:layout_margin="@dimen/spacing_medium"
+        android:layout_marginTop="@dimen/spacing_tiny"
+        android:layout_marginBottom="@dimen/spacing_small"
         android:clickable="true"
         android:focusable="true"
         app:layout_constraintDimensionRatio="1"
@@ -75,8 +77,10 @@
 
     </LinearLayout>
 
+    <!-- Hidden, as the song menu is opened from the toolbar. Kept in case it is needed again. -->
     <org.oxycblt.auxio.ui.RippleFixMaterialButton
         android:id="@+id/playback_more"
+        android:visibility="gone"
         style="@style/Widget.Auxio.Button.Playback.More"
         app:materialSizeOverlay="@style/SizeOverlay.Material3Expressive.Button.IconButton.Small"
         android:layout_width="wrap_content"
