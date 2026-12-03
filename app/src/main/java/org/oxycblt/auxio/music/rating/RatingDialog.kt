@@ -30,6 +30,7 @@ import org.oxycblt.auxio.R
 import org.oxycblt.auxio.databinding.DialogRatingBinding
 import org.oxycblt.auxio.music.MusicRepository
 import org.oxycblt.auxio.music.resolve
+import org.oxycblt.auxio.music.write.TagWriteSettings
 import org.oxycblt.auxio.ui.ViewBindingMaterialDialogFragment
 import org.oxycblt.musikr.Music
 import org.oxycblt.musikr.Song
@@ -42,6 +43,7 @@ import org.oxycblt.musikr.Song
 class RatingDialog : ViewBindingMaterialDialogFragment<DialogRatingBinding>() {
     @Inject lateinit var ratingRepository: RatingRepository
     @Inject lateinit var musicRepository: MusicRepository
+    @Inject lateinit var tagWriteSettings: TagWriteSettings
 
     private val song: Song?
         get() =
@@ -52,14 +54,11 @@ class RatingDialog : ViewBindingMaterialDialogFragment<DialogRatingBinding>() {
     override fun onCreateBinding(inflater: LayoutInflater) = DialogRatingBinding.inflate(inflater)
 
     override fun onConfigDialog(builder: AlertDialog.Builder) {
-        builder
-            .setTitle(R.string.lbl_rating)
-            .setPositiveButton(R.string.lbl_ok) { _, _ ->
-                val song = song ?: return@setPositiveButton
-                val halfStars = (requireBinding().ratingBar.rating * 2).roundToInt()
-                ratingRepository.rate(song, Rating.fromHalfStars(halfStars))
-            }
-            .setNegativeButton(R.string.lbl_cancel, null)
+        builder.setTitle(R.string.lbl_rating).setPositiveButton(R.string.lbl_ok) { _, _ ->
+            val song = song ?: return@setPositiveButton
+            val halfStars = (requireBinding().ratingBar.rating * 2).roundToInt()
+            ratingRepository.rate(song, Rating.fromHalfStars(halfStars))
+        }
         val song = song
         if (song != null && ratingRepository.isRatedInApp(song)) {
             builder.setNeutralButton(R.string.lbl_rating_reset) { _, _ ->
@@ -89,6 +88,7 @@ class RatingDialog : ViewBindingMaterialDialogFragment<DialogRatingBinding>() {
             binding.ratingFile.text =
                 getString(R.string.fmt_rating_file, fileRating.format(context))
         }
+        binding.ratingWriteNote.isVisible = tagWriteSettings.writeToFiles
     }
 
     private fun updateValue(stars: Float) {
