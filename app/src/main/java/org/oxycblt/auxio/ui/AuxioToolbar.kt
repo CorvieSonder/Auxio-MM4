@@ -73,6 +73,8 @@ constructor(
     private var actionRowShown = true
     private var overflowPriority = listOf<Int>()
     private val actionButtons = mutableMapOf<Int, RippleFixMaterialButton>()
+    private var overflowIntoMenu = false
+    private var onActionsRebuilt: (() -> Unit)? = null
     @SuppressLint("RestrictedApi") private var menuBuilder = MenuBuilder(context)
 
     init {
@@ -213,6 +215,23 @@ constructor(
 
     fun getMenuButton(itemId: Int): RippleFixMaterialButton? = actionButtons[itemId]
 
+    /** The IDs of the menu items that have an action button right now. */
+    val actionItemIds: Set<Int>
+        get() = actionButtons.keys.toSet()
+
+    /**
+     * Leave out the overflow button, for toolbars that list the actions that do not fit in a menu
+     * of their own, such as one opened by one of their actions.
+     *
+     * @param onRebuilt Called whenever the action buttons change, so that [actionItemIds] can be
+     *   read again.
+     */
+    fun setOverflowIntoMenu(onRebuilt: () -> Unit) {
+        overflowIntoMenu = true
+        onActionsRebuilt = onRebuilt
+        rebuildActionButtons()
+    }
+
     /**
      * Show or hide a menu item, along with its action button.
      *
@@ -238,6 +257,47 @@ constructor(
     fun setMenuItemIcon(itemId: Int, @DrawableRes iconRes: Int) {
         menuBuilder.findItem(itemId)?.setIcon(iconRes)
         getMenuButton(itemId)?.setIconResource(iconRes)
+    }
+
+    /**
+     * Replace the menu with some of the items of another menu, in the given order, along with their
+     * action buttons.
+     *
+     * @param source The menu to take the items from.
+     * @param itemIds The IDs of the top-level items of [source] to use, in the order to show them.
+     */
+    @SuppressLint("RestrictedApi")
+    fun arrangeMenuItems(source: Menu, itemIds: List<Int>) {
+        val old = source
+        val builder = MenuBuilder(context)
+        itemIds.forEachIndexed { order, itemId ->
+            val item = old.findItem(itemId) as? MenuItemImpl ?: return@forEachIndexed
+            val subMenu = item.subMenu
+            val copy =
+                if (subMenu != null) {
+                    val newSubMenu = builder.addSubMenu(item.groupId, itemId, order, item.title)
+                    for (child in subMenu.children) {
+                        newSubMenu
+                            .add(child.groupId, child.itemId, child.order, child.title)
+                            .setIcon(child.icon)
+                    }
+                    newSubMenu.item
+                } else {
+                    builder.add(item.groupId, itemId, order, item.title)
+                }
+            copy.icon = item.icon
+            copy.isEnabled = item.isEnabled
+            copy.isVisible = item.isVisible
+            copy.setShowAsAction(
+                when {
+                    item.requiresActionButton() -> MenuItem.SHOW_AS_ACTION_ALWAYS
+                    item.requestsActionButton() -> MenuItem.SHOW_AS_ACTION_IF_ROOM
+                    else -> MenuItem.SHOW_AS_ACTION_NEVER
+                }
+            )
+        }
+        menuBuilder = builder
+        rebuildActionButtons()
     }
 
     /**
@@ -360,8 +420,9 @@ constructor(
             }
         }
 
+        var buttonWidth: Int? = null
         if (row != null) {
-            fitActionItems(actionItems, overflowItems)
+            buttonWidth = fitActionItems(actionItems, overflowItems)
         }
 
         var lastItem: MenuItemImpl? = null
@@ -371,43 +432,73 @@ constructor(
             }
             lastItem = item
             val btn = createActionButton(item)
-            container.addView(btn)
+            if (buttonWidth != null) {
+                // Squeeze the buttons a little so that they all fit.
+                btn.minimumWidth = buttonWidth
+                btn.minWidth = buttonWidth
+                container.addView(
+                    btn,
+                    LinearLayout.LayoutParams(buttonWidth, LayoutParams.WRAP_CONTENT),
+                )
+            } else {
+                container.addView(btn)
+            }
             actionButtons[item.itemId] = btn
         }
 
-        if (overflowItems.isNotEmpty()) {
-            container.addView(createOverflowButton(overflowItems))
+        if (overflowItems.isNotEmpty() && !overflowIntoMenu) {
+            val overflowButton = createOverflowButton(overflowItems)
+            if (buttonWidth != null) {
+                overflowButton.minimumWidth = buttonWidth
+                overflowButton.minWidth = buttonWidth
+                container.addView(
+                    overflowButton,
+                    LinearLayout.LayoutParams(buttonWidth, LayoutParams.WRAP_CONTENT),
+                )
+            } else {
+                container.addView(overflowButton)
+            }
         }
 
         container.isVisible = container.isNotEmpty() && (row == null || actionRowShown)
+        onActionsRebuilt?.invoke()
     }
 
-    /** Move actions into the overflow menu until the rest fits into the width of this toolbar. */
+    /**
+     * Move actions into the overflow menu until the rest fits into the width of this toolbar. The
+     * buttons may shrink down to [R.dimen.size_touchable_min] before any action is moved.
+     *
+     * @return The width to give each button so that they all fit, or null to keep their usual
+     *   width.
+     */
     @SuppressLint("RestrictedApi")
     private fun fitActionItems(
         actionItems: MutableList<MenuItemImpl>,
         overflowItems: MutableList<MenuItemImpl>,
-    ) {
+    ): Int? {
         val available = width - paddingLeft - paddingRight
         if (available <= 0) {
             // Not laid out yet, onSizeChanged will come back to this.
-            return
+            return null
         }
         val buttonSize = resources.getDimensionPixelSize(R.dimen.size_touchable_small)
+        val minButtonSize = resources.getDimensionPixelSize(R.dimen.size_touchable_min)
         val dividerSize = resources.getDimensionPixelSize(R.dimen.spacing_medium)
-        fun needed(): Int {
-            val buttons = actionItems.size + if (overflowItems.isNotEmpty()) 1 else 0
-            val dividers = (actionItems.map { it.groupId }.distinct().size - 1).coerceAtLeast(0)
-            return buttons * buttonSize + dividers * dividerSize
-        }
+        fun buttons() =
+            actionItems.size + if (overflowItems.isNotEmpty() && !overflowIntoMenu) 1 else 0
+        fun dividers() =
+            (actionItems.map { it.groupId }.distinct().size - 1).coerceAtLeast(0) * dividerSize
+        // The width each button gets when the buttons share the row equally.
+        fun shared() = (available - dividers()) / buttons().coerceAtLeast(1)
         for (itemId in overflowPriority) {
-            if (needed() <= available) {
+            if (shared() >= minButtonSize) {
                 break
             }
             val item = actionItems.find { it.itemId == itemId } ?: continue
             actionItems.remove(item)
             overflowItems.add(item)
         }
+        return if (shared() < buttonSize) shared() else null
     }
 
     /** Create a divider that takes up the free space between two groups of actions. */

@@ -82,6 +82,14 @@ abstract class MenuDialogFragment<M : Menu> :
      */
     abstract fun onClick(item: MenuItem, menu: M)
 
+    /**
+     * Change the menu options inflated from the menu resource before they are shown.
+     *
+     * @param menu The [Menu] being shown.
+     * @param builder The inflated menu options.
+     */
+    protected open fun editMenu(menu: M, builder: android.view.Menu) {}
+
     override fun onCreateBinding(inflater: LayoutInflater) = DialogMenuBinding.inflate(inflater)
 
     override fun onBindingCreated(binding: DialogMenuBinding, savedInstanceState: Bundle?) {
@@ -125,6 +133,7 @@ abstract class MenuDialogFragment<M : Menu> :
         // depend on the AndroidX Toolbar internal API and hope for the best.
         @SuppressLint("RestrictedApi") val builder = MenuBuilder(requireContext())
         SupportMenuInflater(requireContext()).inflate(casted.res, builder)
+        editMenu(casted, builder)
 
         // Disable any menu options as specified by the impl
         val disabledIds = getDisabledItemIds(casted)
