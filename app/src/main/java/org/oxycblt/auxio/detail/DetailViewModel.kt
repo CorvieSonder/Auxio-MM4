@@ -41,10 +41,12 @@ import org.oxycblt.auxio.list.PlainHeader
 import org.oxycblt.auxio.list.adapter.UpdateInstructions
 import org.oxycblt.auxio.list.sort.Sort
 import org.oxycblt.auxio.music.MusicRepository
+import org.oxycblt.auxio.music.MusicSettings
 import org.oxycblt.auxio.music.MusicType
 import org.oxycblt.auxio.music.auto.AutoPlaylist
 import org.oxycblt.auxio.music.rating.rating
 import org.oxycblt.auxio.music.tree.PlaylistTreeRepository
+import org.oxycblt.auxio.music.tags.composers
 import org.oxycblt.auxio.playback.PlaySong
 import org.oxycblt.auxio.playback.PlaybackSettings
 import org.oxycblt.auxio.util.Event
@@ -52,11 +54,13 @@ import org.oxycblt.auxio.util.MutableEvent
 import org.oxycblt.auxio.util.unlikelyToBeNull
 import org.oxycblt.musikr.Album
 import org.oxycblt.musikr.Artist
+import org.oxycblt.musikr.Composer
 import org.oxycblt.musikr.Genre
 import org.oxycblt.musikr.Music
 import org.oxycblt.musikr.MusicParent
 import org.oxycblt.musikr.Playlist
 import org.oxycblt.musikr.Song
+import org.oxycblt.musikr.tag.interpret.Separators
 import timber.log.Timber as L
 
 /**
@@ -71,6 +75,7 @@ class DetailViewModel
 constructor(
     private val listSettings: ListSettings,
     private val musicRepository: MusicRepository,
+    private val musicSettings: MusicSettings,
     private val playbackSettings: PlaybackSettings,
     private val playlistSortRepository: PlaylistSortRepository,
     private val playlistTreeRepository: PlaylistTreeRepository,
@@ -160,6 +165,31 @@ constructor(
     val playInGenreWith
         get() = playbackSettings.inParentPlaybackMode ?: PlaySong.FromGenre(currentGenre.value)
 
+    // --- COMPOSER ---
+
+    /** The current [Composer] to display. Null if there is nothing to show. */
+    val currentComposer: StateFlow<Composer?>
+        field = MutableStateFlow<Composer?>(null)
+
+    private val _composerSongList = MutableStateFlow(listOf<Item>())
+
+    /** The current list data derived from [currentComposer]. */
+    val composerSongList: StateFlow<List<Item>> = _composerSongList
+
+    /** Instructions for updating [composerSongList] in the UI. */
+    val composerSongInstructions: Event<UpdateInstructions>
+        field = MutableEvent<UpdateInstructions>()
+
+    /** The current [Sort] used for [Song]s in [composerSongList]. */
+    val composerSongSort: Sort
+        get() = listSettings.composerSongSort
+
+    /** The [PlaySong] instructions to use when playing a [Song] from [Composer] details. */
+    val playInComposerWith
+        get() =
+            playbackSettings.inParentPlaybackMode
+                ?: PlaySong.FromComposer(unlikelyToBeNull(currentComposer.value))
+
     // --- PLAYLIST ---
 
     /** The current [Playlist] to display. Null if there is nothing to do. */
@@ -240,6 +270,16 @@ constructor(
                     },
                 )
             }
+            MusicType.COMPOSERS -> {
+                val composer = detailGenerator.composer(currentComposer.value?.uid ?: return)
+                refreshDetail(
+                    composer,
+                    currentComposer,
+                    _composerSongList,
+                    composerSongInstructions,
+                    replace,
+                )
+            }
             else -> error("Unexpected music type $type")
         }
     }
@@ -308,6 +348,13 @@ constructor(
      * @param genre The [Genre] to navigate with.
      */
     fun showGenre(genre: Genre) = showImpl(Show.GenreDetails(genre))
+
+    /**
+     * Navigate to the details of a [Composer].
+     *
+     * @param composer The [Composer] to navigate with.
+     */
+    fun showComposer(composer: Composer) = showImpl(Show.ComposerDetails(composer))
 
     /**
      * Navigate to the details of a [Playlist].
@@ -412,6 +459,29 @@ constructor(
      */
     fun applyGenreSongSort(sort: Sort) {
         listSettings.genreSongSort = sort
+    }
+
+    /**
+     * Set a new [currentComposer] from it's [Music.UID].
+     *
+     * @param uid The [Music.UID] of the [Composer] to update [currentComposer] to. Must be valid.
+     */
+    fun setComposer(uid: Music.UID) {
+        L.d("Opening composer $uid")
+        if (uid === currentComposer.value?.uid) {
+            return
+        }
+        val composer = detailGenerator.composer(uid)
+        refreshDetail(composer, currentComposer, _composerSongList, composerSongInstructions, null)
+    }
+
+    /**
+     * Apply a new [Sort] to [composerSongList].
+     *
+     * @param sort The [Sort] to apply.
+     */
+    fun applyComposerSongSort(sort: Sort) {
+        listSettings.composerSongSort = sort
     }
 
     /**
@@ -544,11 +614,16 @@ constructor(
     }
 
     private fun refreshAudioInfo(song: Song) {
+        val separators = Separators.from(musicSettings.separators)
         currentSongProperties.value = buildList {
             add(SongProperty(R.string.lbl_name, SongProperty.Value.MusicName(song)))
             add(SongProperty(R.string.lbl_album, SongProperty.Value.MusicName(song.album)))
             add(SongProperty(R.string.lbl_artists, SongProperty.Value.MusicNames(song.artists)))
             add(SongProperty(R.string.lbl_genres, SongProperty.Value.MusicNames(song.genres)))
+            song
+                .composers(separators)
+                .takeIf { it.isNotEmpty() }
+                ?.let { add(SongProperty(R.string.lbl_composer, SongProperty.Value.Text(it))) }
             song.date?.let { add(SongProperty(R.string.lbl_date, SongProperty.Value.ItemDate(it))) }
             song.rating?.let {
                 add(SongProperty(R.string.lbl_rating, SongProperty.Value.ItemRating(it)))
@@ -727,6 +802,13 @@ sealed interface Show {
      * @param genre The [Genre] to navigate with.
      */
     data class GenreDetails(val genre: Genre) : Show
+
+    /**
+     * Navigate to the details of a [Composer].
+     *
+     * @param composer The [Composer] to navigate with.
+     */
+    data class ComposerDetails(val composer: Composer) : Show
 
     /**
      * Navigate to the details of a [Playlist].

@@ -29,6 +29,7 @@ import org.oxycblt.auxio.music.rating.RatingRepository
 import org.oxycblt.auxio.music.tree.PlaylistTreeRepository
 import org.oxycblt.musikr.Album
 import org.oxycblt.musikr.Artist
+import org.oxycblt.musikr.Composer
 import org.oxycblt.musikr.Genre
 import org.oxycblt.musikr.Playlist
 import org.oxycblt.musikr.Song
@@ -48,6 +49,8 @@ interface HomeGenerator {
     fun artists(): List<Artist>
 
     fun genres(): List<Genre>
+
+    fun composers(): List<Composer>
 
     fun playlists(): List<Playlist>
 
@@ -158,6 +161,11 @@ private class HomeGeneratorImpl(
         invalidator.invalidateMusic(MusicType.GENRES, UpdateInstructions.Replace(0))
     }
 
+    override fun onComposerSortChanged() {
+        super.onComposerSortChanged()
+        invalidator.invalidateMusic(MusicType.COMPOSERS, UpdateInstructions.Replace(0))
+    }
+
     override fun onPlaylistSortChanged() {
         super.onPlaylistSortChanged()
         invalidator.invalidateMusic(MusicType.PLAYLISTS, UpdateInstructions.Replace(0))
@@ -175,6 +183,7 @@ private class HomeGeneratorImpl(
             invalidator.invalidateMusic(MusicType.ALBUMS, UpdateInstructions.Diff)
             invalidator.invalidateMusic(MusicType.ARTISTS, UpdateInstructions.Diff)
             invalidator.invalidateMusic(MusicType.GENRES, UpdateInstructions.Diff)
+            invalidator.invalidateMusic(MusicType.COMPOSERS, UpdateInstructions.Diff)
         }
 
         if (changes.userLibrary && library != null) {
@@ -209,6 +218,10 @@ private class HomeGeneratorImpl(
                 sorted
             }
         } ?: emptyList()
+
+    override fun composers() =
+        musicRepository.library?.let { listSettings.composerSort.composers(it.composers) }
+            ?: emptyList()
 
     override fun genres() =
         musicRepository.library?.let { listSettings.genreSort.genres(it.genres) } ?: emptyList()
