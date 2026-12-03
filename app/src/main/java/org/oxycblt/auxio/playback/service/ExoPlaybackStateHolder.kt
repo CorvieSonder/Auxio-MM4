@@ -52,6 +52,7 @@ import kotlinx.coroutines.withContext
 import kotlinx.coroutines.yield
 import org.oxycblt.auxio.image.ImageSettings
 import org.oxycblt.auxio.music.MusicRepository
+import org.oxycblt.auxio.music.listened.ListenedRepository
 import org.oxycblt.auxio.playback.PlaybackSettings
 import org.oxycblt.auxio.playback.crossfade.CrossfadeController
 import org.oxycblt.auxio.playback.crossfade.CrossfadeSettings
@@ -85,6 +86,7 @@ class ExoPlaybackStateHolder(
     private val sleepTimer: SleepTimer,
     mediaSourceFactory: MediaSource.Factory,
     crossfadeSettings: CrossfadeSettings,
+    private val listenedRepository: ListenedRepository,
 ) :
     PlaybackStateHolder,
     Player.Listener,
@@ -119,6 +121,7 @@ class ExoPlaybackStateHolder(
         imageSettings.registerListener(this)
         updatePlaybackParameters()
         sleepTimer.setListener(this)
+        crossfade.onSongFinished = listenedRepository::recordListened
     }
 
     fun release() {
@@ -538,7 +541,10 @@ class ExoPlaybackStateHolder(
         reason: Int,
     ) {
         super.onPositionDiscontinuity(oldPosition, newPosition, reason)
-        if (
+        if (reason == Player.DISCONTINUITY_REASON_AUTO_TRANSITION) {
+            // The old song played to its end.
+            oldPosition.mediaItem?.song?.let(listenedRepository::recordListened)
+        } else if (
             reason == Player.DISCONTINUITY_REASON_SEEK ||
                 reason == Player.DISCONTINUITY_REASON_SKIP ||
                 reason == Player.DISCONTINUITY_REASON_REMOVE
@@ -552,6 +558,11 @@ class ExoPlaybackStateHolder(
 
     override fun onPlaybackStateChanged(playbackState: Int) {
         super.onPlaybackStateChanged(playbackState)
+
+        if (playbackState == Player.STATE_ENDED) {
+            // The last song played to its end.
+            player.currentMediaItem?.song?.let(listenedRepository::recordListened)
+        }
 
         if (playbackState == Player.STATE_ENDED && player.repeatMode == Player.REPEAT_MODE_OFF) {
             goto(0)
@@ -759,6 +770,7 @@ class ExoPlaybackStateHolder(
         private val imageSettings: ImageSettings,
         private val sleepTimer: SleepTimer,
         private val crossfadeSettings: CrossfadeSettings,
+        private val listenedRepository: ListenedRepository,
     ) {
         fun create(): ExoPlaybackStateHolder {
             val audioSink =
@@ -808,6 +820,7 @@ class ExoPlaybackStateHolder(
                 sleepTimer,
                 mediaSourceFactory,
                 crossfadeSettings,
+                listenedRepository,
             )
         }
     }
