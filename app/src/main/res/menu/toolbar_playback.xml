@@ -10,4 +10,8 @@
         android:id="@+id/action_speed_pitch"
         android:title="@string/set_speed_pitch"
         app:showAsAction="never" />
+    <item
+        android:id="@+id/action_sleep_timer"
+        android:title="@string/lbl_sleep_timer"
+        app:showAsAction="never" />
 </menu>

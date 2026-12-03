@@ -43,6 +43,7 @@ import org.oxycblt.auxio.list.ListViewModel
 import org.oxycblt.auxio.music.resolve
 import org.oxycblt.auxio.music.resolveNames
 import org.oxycblt.auxio.playback.queue.QueueViewModel
+import org.oxycblt.auxio.playback.sleep.SleepTimerDialog
 import org.oxycblt.auxio.playback.speed.SpeedPitchDialog
 import org.oxycblt.auxio.playback.state.RepeatMode
 import org.oxycblt.auxio.playback.ui.StyledSeekBar
@@ -253,6 +254,11 @@ class PlaybackPanelFragment :
 
         if (item.itemId == R.id.action_speed_pitch) {
             SpeedPitchDialog().show(childFragmentManager, SpeedPitchDialog.TAG)
+            return true
+        }
+
+        if (item.itemId == R.id.action_sleep_timer) {
+            SleepTimerDialog().show(childFragmentManager, SleepTimerDialog.TAG)
             return true
         }
 
