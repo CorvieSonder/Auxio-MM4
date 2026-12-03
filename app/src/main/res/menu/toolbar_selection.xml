@@ -33,6 +33,24 @@
     </group>
     <group android:id="@+id/group_selection_manage">
         <item
+            android:id="@+id/action_selection_move"
+            android:icon="@drawable/ic_move_24"
+            android:title="@string/lbl_move_to"
+            android:visible="false"
+            app:showAsAction="always" />
+        <item
+            android:id="@+id/action_selection_pin"
+            android:icon="@drawable/ic_pin_24"
+            android:title="@string/lbl_pin"
+            android:visible="false"
+            app:showAsAction="always" />
+        <item
+            android:id="@+id/action_selection_unpin"
+            android:icon="@drawable/ic_pin_off_24"
+            android:title="@string/lbl_unpin"
+            android:visible="false"
+            app:showAsAction="always" />
+        <item
             android:id="@+id/action_selection_select_all"
             android:icon="@drawable/ic_select_all_24"
             android:title="@string/lbl_select_all"
@@ -48,27 +66,22 @@
             android:title="@string/lbl_share"
             app:showAsAction="always" />
     </group>
+    <!-- Kept out of the row, as deleting from the device cannot be undone. -->
+    <item
+        android:id="@+id/action_selection_delete_songs"
+        android:icon="@drawable/ic_delete_24"
+        android:title="@string/lbl_delete_songs"
+        app:showAsAction="never" />
+    <!-- Only for selected playlists, and kept out of the row as it cannot be undone. -->
+    <item
+        android:id="@+id/action_selection_delete"
+        android:icon="@drawable/ic_delete_24"
+        android:title="@string/lbl_delete_playlists"
+        android:visible="false"
+        app:showAsAction="never" />
     <!--
     Kept in case the selection menu dialog is needed again: an item that is never shown as a
     button forces the overflow button, which SelectionFragment pointed at that dialog.
-    <item
-        android:id="@+id/action_selection_move"
-        android:icon="@drawable/ic_move_24"
-        android:title="@string/lbl_move_to"
-        android:visible="false"
-        app:showAsAction="ifRoom" />
-    <item
-        android:id="@+id/action_selection_pin"
-        android:icon="@drawable/ic_pin_24"
-        android:title="@string/lbl_pin"
-        android:visible="false"
-        app:showAsAction="ifRoom" />
-    <item
-        android:id="@+id/action_selection_unpin"
-        android:icon="@drawable/ic_pin_off_24"
-        android:title="@string/lbl_unpin"
-        android:visible="false"
-        app:showAsAction="ifRoom" />
     <item
         android:id="@+id/placeholder"
         android:title=""

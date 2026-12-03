@@ -26,6 +26,7 @@ import androidx.navigation.fragment.findNavController
 import androidx.viewbinding.ViewBinding
 import org.oxycblt.auxio.R
 import org.oxycblt.auxio.music.MusicViewModel
+import org.oxycblt.auxio.music.delete.DeleteSongsDialog
 import org.oxycblt.auxio.music.tree.MovePlaylistDialogArgs
 import org.oxycblt.auxio.music.tree.PlaylistTreeViewModel
 import org.oxycblt.auxio.playback.PlaybackViewModel
@@ -53,6 +54,13 @@ abstract class SelectionFragment<VB : ViewBinding> :
     open fun getSelectionToolbar(binding: VB): AuxioToolbar? = null
 
     /**
+     * Get the playlist the selection is shown in, which songs can be removed from.
+     *
+     * @return The [Playlist] this fragment shows the songs of, or null if it shows none.
+     */
+    open fun getSelectionPlaylist(): Playlist? = null
+
+    /**
      * Get the items that "Select all" and "Invert selection" act on.
      *
      * @return The [Music] items currently shown by this fragment.
@@ -66,7 +74,7 @@ abstract class SelectionFragment<VB : ViewBinding> :
             setNavigationOnClickListener { listModel.dropSelection() }
             setOnMenuItemClickListener(this@SelectionFragment)
             // Kept in case the selection menu dialog is needed again. Everything it offered is
-            // a button now, and the overflow button only holds what does not fit.
+            // a button now, and the overflow button only holds what does not fit, plus delete.
             // setOnOverflowMenuClick {
             //     val songs = listModel.peekSelection()
             //     val playlists = listModel.selected.value.filterIsInstance<Playlist>()
@@ -77,8 +85,8 @@ abstract class SelectionFragment<VB : ViewBinding> :
             //         listModel.openMenu(R.menu.selection, songs)
             //     }
             // }
-            // Selected playlists can be moved into another playlist and pinned. Pin is offered
-            // while any of them is not pinned yet, unpin once all of them are.
+            // Selected playlists can be moved into another playlist, pinned and deleted. Pin is
+            // offered while any of them is not pinned yet, unpin once all of them are.
             collectImmediately(listModel.selected) { selected ->
                 val playlists = selected.filterIsInstance<Playlist>()
                 val allPinned = playlists.all(treeModel::isPinned)
@@ -88,6 +96,7 @@ abstract class SelectionFragment<VB : ViewBinding> :
                     R.id.action_selection_unpin,
                     playlists.isNotEmpty() && allPinned,
                 )
+                setMenuItemVisible(R.id.action_selection_delete, playlists.isNotEmpty())
             }
         }
         getSelectionToolbar(binding)?.let { toolbar ->
@@ -148,6 +157,24 @@ abstract class SelectionFragment<VB : ViewBinding> :
                 treeModel.setPinned(playlists, item.itemId == R.id.action_selection_pin)
                 true
             }
+            R.id.action_selection_delete_songs -> {
+                val songs = listModel.peekSelection()
+                if (songs.size > MAX_DELETED_SONGS) {
+                    // More would not fit into the arguments of the dialog.
+                    requireContext().showToast(R.string.err_delete_too_many)
+                } else if (songs.isNotEmpty()) {
+                    listModel.dropSelection()
+                    DeleteSongsDialog.from(songs, getSelectionPlaylist())
+                        .show(childFragmentManager, DeleteSongsDialog.TAG)
+                }
+                true
+            }
+            R.id.action_selection_delete -> {
+                val playlists = listModel.selected.value.filterIsInstance<Playlist>()
+                listModel.dropSelection()
+                musicModel.deletePlaylists(playlists)
+                true
+            }
             R.id.action_selection_move -> {
                 val playlists = listModel.selected.value.filterIsInstance<Playlist>()
                 listModel.dropSelection()
@@ -155,20 +182,39 @@ abstract class SelectionFragment<VB : ViewBinding> :
                 true
             }
             R.id.action_selection_queue_add -> {
-                playbackModel.addToQueue(listModel.takeSelection())
-                requireContext().showToast(R.string.lng_queue_added)
+                val songs = listModel.peekSelection()
+                if (songs.isNotEmpty()) {
+                    listModel.dropSelection()
+                    playbackModel.addToQueue(songs)
+                    requireContext().showToast(R.string.lng_queue_added)
+                }
                 true
             }
             R.id.action_selection_play -> {
-                playbackModel.play(listModel.takeSelection())
+                // A selection of empty playlists has no songs to act on.
+                val songs = listModel.peekSelection()
+                if (songs.isNotEmpty()) {
+                    listModel.dropSelection()
+                    playbackModel.play(songs)
+                }
                 true
             }
             R.id.action_selection_shuffle -> {
-                playbackModel.shuffle(listModel.takeSelection())
+                // A selection of empty playlists has no songs to act on.
+                val songs = listModel.peekSelection()
+                if (songs.isNotEmpty()) {
+                    listModel.dropSelection()
+                    playbackModel.shuffle(songs)
+                }
                 true
             }
             R.id.action_selection_share -> {
-                requireContext().share(listModel.takeSelection())
+                // A selection of empty playlists has no songs to act on.
+                val songs = listModel.peekSelection()
+                if (songs.isNotEmpty()) {
+                    listModel.dropSelection()
+                    requireContext().share(songs)
+                }
                 true
             }
             R.id.action_selection_invert -> {
@@ -183,4 +229,8 @@ abstract class SelectionFragment<VB : ViewBinding> :
         }
 
     // TODO: Re-add the automatic selection handling
+
+    private companion object {
+        const val MAX_DELETED_SONGS = 1000
+    }
 }

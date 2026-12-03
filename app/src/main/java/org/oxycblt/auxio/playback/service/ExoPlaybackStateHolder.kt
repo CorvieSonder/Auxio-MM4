@@ -681,7 +681,7 @@ class ExoPlaybackStateHolder(
     // --- SLEEPTIMER OVERRIDES ---
 
     override fun onSleepTimerChanged() {
-        player.volume = sleepTimer.volume
+        crossfade.baseVolume = sleepTimer.volume
         updatePauseOnRepeat()
     }
 

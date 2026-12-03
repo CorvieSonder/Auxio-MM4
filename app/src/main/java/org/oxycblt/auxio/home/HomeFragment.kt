@@ -114,6 +114,18 @@ class HomeFragment : SelectionFragment<FragmentHomeBinding>() {
             MusicType.ARTISTS -> homeModel.artistList.value
             MusicType.GENRES -> homeModel.genreList.value
             MusicType.PLAYLISTS -> homeModel.playlistList.value
+            MusicType.COMPOSERS -> homeModel.composerList.value
+            MusicType.MOODS -> homeModel.moodList.value
+            MusicType.GROUPINGS -> homeModel.groupingList.value
+            MusicType.CUSTOM_1,
+            MusicType.CUSTOM_2,
+            MusicType.CUSTOM_3,
+            MusicType.CUSTOM_4,
+            MusicType.CUSTOM_5,
+            MusicType.CUSTOM_6 -> {
+                val slot = unlikelyToBeNull(homeModel.currentTabType.value.customSlot)
+                homeModel.customValueList(slot).value
+            }
         }
 
     @SuppressLint("ClickableViewAccessibility")

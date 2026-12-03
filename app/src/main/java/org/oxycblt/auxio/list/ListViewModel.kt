@@ -147,7 +147,9 @@ constructor(
         this.selected.value = kept + added
     }
 
-    private fun Music.isSelectable() = this !is MusicParent || songs.isNotEmpty()
+    // Empty playlists can still be selected, as they can hold other playlists.
+    private fun Music.isSelectable() =
+        this !is MusicParent || this is Playlist || songs.isNotEmpty()
 
     /**
      * Get the songs of the current selection without clearing it.
@@ -168,8 +170,7 @@ constructor(
                 is Genre -> listSettings.genreSongSort.songs(music.songs).filterTo(songs, seen::add)
                 is Composer ->
                     listSettings.composerSongSort.songs(music.songs).filterTo(songs, seen::add)
-                is Mood ->
-                    listSettings.moodSongSort.songs(music.songs).filterTo(songs, seen::add)
+                is Mood -> listSettings.moodSongSort.songs(music.songs).filterTo(songs, seen::add)
                 is Grouping ->
                     listSettings.groupingSongSort.songs(music.songs).filterTo(songs, seen::add)
                 is CustomValue ->
