@@ -6,7 +6,7 @@ Auxio-MM4's own changes. For upstream Auxio's history, see [Auxio's changelog](h
 
 FIRST BIG REBASE WOOO!! Planning to do one of these every month using the dev branch of upstream. So some upstream features & fixes may be a little untested, but no big deal because it's not like anyone uses this but me & maybe one other person lol. 
 
-Disclosure: I did about half the rebase work myself, with the help of git-assembler. A lot of the actual conflict work (catching commas that changed upstream, moving code around, etc) was done by Claude, while I did the actual git work. It's a small start towards hopefully managing & working on this fork by myself with minimal AI intervention. Now, changelog:
+Disclosure: I did about half the rebase work myself, with the help of git-assembler & rerere. A lot of the actual conflict work (catching commas that changed upstream, moving code around, etc) was done by Claude, while I did the actual git work. It's a small start towards hopefully managing & working on this fork by myself with minimal AI intervention. Now, changelog:
 
 Rebased latest upstream Auxio (same version, 20 new commits). No new fork features. No change in library format.
 
