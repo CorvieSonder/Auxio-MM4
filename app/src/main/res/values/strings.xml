@@ -82,6 +82,8 @@
     <string name="lbl_genres">Genres</string>
     <string name="lbl_composer">Composer</string>
     <string name="lbl_composers">Composers</string>
+    <string name="lbl_moods">Moods</string>
+    <string name="lbl_mood">Mood</string>
 
     <string name="lbl_playlist">Playlist</string>
     <string name="lbl_playlists">Playlists</string>
@@ -263,6 +265,7 @@
     <string name="lng_empty_artists">Your artists will show up here.</string>
     <string name="lng_empty_genres">Your genres will show up here.</string>
     <string name="lng_empty_composers">Your composers will show up here.</string>
+    <string name="lng_empty_moods">Your moods will show up here.</string>
     <string name="lng_empty_playlists">Your playlists will show up here.</string>
     <!-- FORK: speed note in bold -->
     <string name="lng_file_picker">Load music from the folders that you select. <b>Slower, but more reliable.</b> Requires the vanilla file manager app to be installed.</string>
@@ -446,6 +449,7 @@
     <string name="desc_artist_image">Artist image for %s</string>
     <string name="desc_genre_image">Genre image for %s</string>
     <string name="desc_composer_image">Composer image for %s</string>
+    <string name="desc_mood_image">Mood image for %s</string>
     <string name="desc_playlist_image">Playlist image for %s</string>
     <string name="desc_selection_image">Selection image</string>
 
