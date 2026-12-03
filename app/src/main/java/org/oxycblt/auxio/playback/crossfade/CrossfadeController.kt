@@ -38,6 +38,7 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import org.oxycblt.auxio.playback.service.AuxioTag
 import org.oxycblt.musikr.Song
 import timber.log.Timber as L
 
@@ -311,7 +312,7 @@ class CrossfadeController(
     }
 
     private val MediaItem.song: Song?
-        get() = localConfiguration?.tag as? Song
+        get() = (localConfiguration?.tag as? AuxioTag)?.song
 
     private companion object {
         /** How long before the fade the end of the song starts buffering. */
