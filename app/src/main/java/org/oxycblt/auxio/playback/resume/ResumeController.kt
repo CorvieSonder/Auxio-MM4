@@ -29,6 +29,7 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import org.oxycblt.auxio.playback.service.AuxioTag
 import org.oxycblt.musikr.Song
 import timber.log.Timber as L
 
@@ -145,7 +146,7 @@ class ResumeController(
             positionMs < song.durationMs - END_MARGIN_MS
 
     private val MediaItem.song: Song?
-        get() = localConfiguration?.tag as? Song
+        get() = (localConfiguration?.tag as? AuxioTag)?.song
 
     private companion object {
         const val MIN_DURATION_MS = 15 * 60 * 1000L
