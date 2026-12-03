@@ -33,7 +33,9 @@ import org.oxycblt.auxio.ui.AuxioToolbar
 import org.oxycblt.auxio.ui.ViewBindingFragment
 import org.oxycblt.auxio.util.collect
 import org.oxycblt.auxio.util.collectImmediately
+import org.oxycblt.auxio.util.share
 import org.oxycblt.auxio.util.showToast
+import org.oxycblt.musikr.Music
 import org.oxycblt.musikr.Playlist
 
 /**
@@ -50,22 +52,31 @@ abstract class SelectionFragment<VB : ViewBinding> :
 
     open fun getSelectionToolbar(binding: VB): AuxioToolbar? = null
 
+    /**
+     * Get the items that "Select all" and "Invert selection" act on.
+     *
+     * @return The [Music] items currently shown by this fragment.
+     */
+    open fun getSelectableItems(): List<Music> = listOf()
+
     override fun onBindingCreated(binding: VB, savedInstanceState: Bundle?) {
         super.onBindingCreated(binding, savedInstanceState)
         getSelectionToolbar(binding)?.apply {
             // Add cancel and menu item listeners to manage what occurs with the selection.
             setNavigationOnClickListener { listModel.dropSelection() }
             setOnMenuItemClickListener(this@SelectionFragment)
-            setOnOverflowMenuClick {
-                val songs = listModel.peekSelection()
-                val playlists = listModel.selected.value.filterIsInstance<Playlist>()
-                if (playlists.isNotEmpty()) {
-                    // Selected playlists can be deleted, even when they have no songs.
-                    listModel.openMenu(R.menu.selection_playlist, songs, playlists)
-                } else if (songs.isNotEmpty()) {
-                    listModel.openMenu(R.menu.selection, songs)
-                }
-            }
+            // Kept in case the selection menu dialog is needed again. Everything it offered is
+            // a button now, and the overflow button only holds what does not fit.
+            // setOnOverflowMenuClick {
+            //     val songs = listModel.peekSelection()
+            //     val playlists = listModel.selected.value.filterIsInstance<Playlist>()
+            //     if (playlists.isNotEmpty()) {
+            //         // Selected playlists can be deleted, even when they have no songs.
+            //         listModel.openMenu(R.menu.selection_playlist, songs, playlists)
+            //     } else if (songs.isNotEmpty()) {
+            //         listModel.openMenu(R.menu.selection, songs)
+            //     }
+            // }
             // Selected playlists can be moved into another playlist and pinned. Pin is offered
             // while any of them is not pinned yet, unpin once all of them are.
             collectImmediately(listModel.selected) { selected ->
@@ -78,6 +89,20 @@ abstract class SelectionFragment<VB : ViewBinding> :
                     playlists.isNotEmpty() && allPinned,
                 )
             }
+        }
+        getSelectionToolbar(binding)?.let { toolbar ->
+            // There are more actions than fit beside the title, so they get their own row,
+            // which only takes up space while something is selected.
+            toolbar.setActionsBelow()
+            toolbar.setOverflowPriority(
+                listOf(
+                    R.id.action_selection_share,
+                    R.id.action_selection_play_next,
+                    R.id.action_selection_queue_add,
+                    R.id.action_selection_playlist_add,
+                )
+            )
+            collectImmediately(listModel.selected) { toolbar.setActionRowVisible(it.isNotEmpty()) }
         }
         collect(treeModel.moveDecision.flow) { if (it != null) handleMoveDecision() }
     }
@@ -127,6 +152,31 @@ abstract class SelectionFragment<VB : ViewBinding> :
                 val playlists = listModel.selected.value.filterIsInstance<Playlist>()
                 listModel.dropSelection()
                 treeModel.requestMove(playlists)
+                true
+            }
+            R.id.action_selection_queue_add -> {
+                playbackModel.addToQueue(listModel.takeSelection())
+                requireContext().showToast(R.string.lng_queue_added)
+                true
+            }
+            R.id.action_selection_play -> {
+                playbackModel.play(listModel.takeSelection())
+                true
+            }
+            R.id.action_selection_shuffle -> {
+                playbackModel.shuffle(listModel.takeSelection())
+                true
+            }
+            R.id.action_selection_share -> {
+                requireContext().share(listModel.takeSelection())
+                true
+            }
+            R.id.action_selection_invert -> {
+                listModel.invertSelection(getSelectableItems())
+                true
+            }
+            R.id.action_selection_select_all -> {
+                listModel.selectAll(getSelectableItems())
                 true
             }
             else -> false
