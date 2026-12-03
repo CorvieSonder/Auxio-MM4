@@ -2,6 +2,47 @@
 
 Auxio-MM4's own changes. For upstream Auxio's history, see [Auxio's changelog](https://github.com/OxygenCobalt/Auxio/blob/dev/CHANGELOG.md).
 
+## 4.1.5-mm4.3
+
+FIRST BIG REBASE WOOO!! Planning to do one of these every month using the dev branch of upstream. So some upstream features & fixes may be a little untested, but no big deal because it's not like anyone uses this but me & maybe one other person lol. 
+
+Disclosure: I did about half the rebase work myself, with the help of git-assembler. A lot of the actual conflict work (catching commas that changed upstream, moving code around, etc) was done by Claude, while I did the actual git work. It's a small start towards hopefully managing & working on this fork by myself with minimal AI intervention. Now, changelog:
+
+Rebased latest upstream Auxio (same version, 20 new commits). No new fork features. No change in library format.
+
+### From upstream
+- Faster queue creation when starting playback
+- Fixes for possible playback malfunctions
+- M3U playlists: file paths with special characters are read correctly on import; a crash on export is fixed
+- Songs with several title values show them joined instead of only the first
+- Wavy progress bar follows the system animation setting & turns off properly when animations are disabled
+- Fast-scroll popup fix
+- Sorting songs by date refined
+- Crash fixes in the queue list & when reading file paths from documents
+- Newer Media3 & other libraries
+
+### Fork features that could have been affected
+These were adapted to upstream's changes. They shoooould work as before, but they're the first places to look if something feels wrong:
+- **Crossfade, true gapless, resume position on long songs:** tested working on all.
+- **Sleep timer fade:** not yet tested, but should be fine.
+- **Now Playing bar, speed & pitch, quick settings sheet, reshuffle:** tested working.
+- **Queue for the lock screen, Bluetooth & Android Auto (100 songs around the current one):** everything except android auto tested working.
+- **Composer, Mood, Grouping & custom tag tabs:** tested working.
+- **Select all / invert on the tag tabs, deleting songs & playlists from the selection bar, empty playlists selectable:** tested working.
+- **Playlist sort & rating filter in the playlist sort dialog:** tested working.
+- **Nested playlists & playlist folders:** seemed fine, call it tested working.
+- **Playlist export/import & MediaMonkey 4 sync:** untested as of the moment, should be fine.
+- **Song menu (ringtone, rating, mood):** tested working.
+- **ReplayGain with crossfade:** tested working.
+- **Fast scrolling:** tested working.
+
+### Changed
+- Fork-only glue code between features now lives on its own branch, so future upstream updates keep it
+
+Important: PLEASE report any issues, & I will release a .1 apk post-haste!
+
+*drafted by AI, rewritten by human*
+
 ## 4.1.5-mm4.2
 
 Loading speed. Still based on Auxio 4.1.5. The first launch after updating does one full rescan, because the stored library data changed format.
