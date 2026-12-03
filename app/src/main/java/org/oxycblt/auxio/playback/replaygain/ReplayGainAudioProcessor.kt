@@ -55,6 +55,10 @@ constructor(
     private val period = Timeline.Period()
     private val window = Timeline.Window()
 
+    /** The ReplayGain adjustment of the current song, as a linear volume factor. */
+    val volume: Float
+        get() = currentVolume
+
     fun attach() {
         playbackSettings.registerListener(this)
     }
