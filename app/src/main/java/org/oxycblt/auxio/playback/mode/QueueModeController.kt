@@ -28,6 +28,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import org.oxycblt.auxio.list.adapter.UpdateInstructions
 import org.oxycblt.auxio.music.MusicRepository
 import org.oxycblt.auxio.playback.state.PlaybackStateManager
 import org.oxycblt.auxio.playback.state.QueueChange
@@ -201,6 +202,13 @@ constructor(
 
     override fun onQueueChanged(queue: List<Song>, index: Int, change: QueueChange) {
         if (applying) return
+        val instructions = change.instructions
+        if (instructions is UpdateInstructions.Add) {
+            // Songs that the user queues are theirs, even if they were added here before.
+            val end = (instructions.at + instructions.size).coerceAtMost(queue.size)
+            val queued = (instructions.at until end).mapTo(mutableSetOf()) { queue[it].uid }
+            changeAdded(added.value.filter { it !in queued })
+        }
         if (change.type == QueueChange.Type.SONG) {
             interleaveDue = true
         }
@@ -211,7 +219,8 @@ constructor(
     override fun onQueueReordered(queue: List<Song>, index: Int, isShuffled: Boolean) {
         // The random songs are not in between anymore, so start over.
         interleaveDue = true
-        cleanDue = everyOther.value
+        // Songs may also still have to be removed from when this was turned off right before.
+        cleanDue = cleanDue || everyOther.value
         trackQueue(queue)
         update()
     }
@@ -285,9 +294,7 @@ constructor(
         val current = added.value
         if (current.isEmpty()) return
         val uids = queue.mapTo(mutableSetOf()) { it.uid }
-        changeAdded(
-            AddedSongs(current.extended.intersect(uids), current.interleaved.intersect(uids)),
-        )
+        changeAdded(current.filter { it in uids })
     }
 
     private fun changeAdded(new: AddedSongs) {

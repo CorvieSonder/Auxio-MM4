@@ -86,14 +86,15 @@ class QueuePlanner(
         val keptSongs = kept.map { queue[it] }
         val picked = extend(keptSongs, mode, restart)
         val extension = picked.orEmpty()
-        // If every song is in the queue, then the random songs were brought forward from further
-        // back, so put them back at the end rather than losing them.
-        val putBack = if (isFull) removed.filter { it !in extension } else emptyList()
+        // Songs that were only brought forward from further back belong to the queue, so put them
+        // back at the end rather than losing them.
+        val putBack = removed.filter { it.uid in added.moved && it !in extension }
         val songs = keptSongs + extension
         val gaps = if (interleave) findGaps(songs, interleaved) else emptyList()
 
+        val bringForward = isFull && gaps.isNotEmpty()
         val between =
-            if (isFull && gaps.isNotEmpty()) {
+            if (bringForward) {
                 val moved =
                     (gaps.last() + 1..kept.lastIndex)
                         .map { kept[it] }
@@ -119,12 +120,14 @@ class QueuePlanner(
         putBack.forEach { insertAt(end, it) }
 
         val present = songs.mapTo(mutableSetOf()) { it.uid }
+        val nowMoved = if (bringForward) between.map { it.uid } else emptyList()
         return QueuePlan(
             remove,
             insert,
             AddedSongs(
                 extended = added.extended.intersect(present) + extension.map { it.uid },
                 interleaved = interleaved.intersect(present) + between.map { it.uid },
+                moved = added.moved.intersect(interleaved).intersect(present) + nowMoved,
             ),
             extendMessage =
                 when {

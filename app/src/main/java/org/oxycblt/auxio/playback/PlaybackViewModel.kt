@@ -139,7 +139,7 @@ constructor(
         positionDs.value = playbackManager.progression.calculateElapsedPositionMs().msToDs()
         song.value = playbackManager.currentSong
 
-        pagerCommand.put(PagerCommand(update = null, scroll = index))
+        putPagerCommand(update = null, scroll = index)
         _pagerQueue.value = _pagerQueue.value.copy(index = index)
     }
 
@@ -150,13 +150,35 @@ constructor(
             song.value = playbackManager.currentSong
         }
 
-        pagerCommand.put(
-            PagerCommand(
-                update = change.instructions,
-                scroll = index.takeIf { change.type != QueueChange.Type.MAPPING },
-            ),
+        putPagerCommand(
+            update = change.instructions,
+            scroll = index.takeIf { change.type != QueueChange.Type.MAPPING },
         )
         _pagerQueue.value = PagerQueue(queue = queue, index = index)
+    }
+
+    /**
+     * Put a [PagerCommand] without losing the last one if it was not consumed yet, such as when the
+     * queue changes right after the song did, or while the UI is in the background.
+     */
+    private fun putPagerCommand(update: UpdateInstructions?, scroll: Int?) {
+        val pending = pagerCommand.flow.value
+        val pendingUpdate = pending?.update
+        pagerCommand.put(
+            PagerCommand(
+                update =
+                    when {
+                        update == null -> pendingUpdate
+                        pendingUpdate == null -> update
+                        pendingUpdate is UpdateInstructions.Replace && pendingUpdate.from == 0 ->
+                            pendingUpdate
+                        // Specific instructions only apply to the queue right before them.
+                        else -> UpdateInstructions.Diff
+                    },
+                // Without a new index, the current song did not move, so the last one is right.
+                scroll = scroll ?: pending?.scroll,
+            ),
+        )
     }
 
     override fun onQueueReordered(queue: List<Song>, index: Int, isShuffled: Boolean) {
