@@ -84,6 +84,7 @@ Measured on a phone with about 8,000 songs (release build, System mode).
 - Song IDs reuse one hash object per thread instead of creating one per ID
 - Smooth fast scrolling in large lists: the scrollbar jumps to its row, & cover loading uses a small thread pool (from upstream pull request [#1437](https://github.com/OxygenCobalt/Auxio/pull/1437))
 - The lock screen, Bluetooth & Android Auto get the 100 songs around the current one instead of the whole queue, so shuffling the whole library stays fast (from upstream pull request [#1437](https://github.com/OxygenCobalt/Auxio/pull/1437); the Tonewise fork does the same)
+- Baseline profile: Android compiles the code used at startup ahead of time. In benchmarks, the first screen appears about 27% sooner & the cached library loads about 13% sooner than without precompiled code
 - ~~Now Multicore!~~ No measurable improvements :<
 
 ### Planned
@@ -117,7 +118,7 @@ Build from source on Linux (the custom Media3 build runs shell scripts, so Windo
 
 Auxio-MM4 is built on [Auxio](https://github.com/OxygenCobalt/Auxio) by Alexander Capehart (OxygenCobalt) & its contributors. If you like Auxio, consider [supporting its developer](https://github.com/sponsors/OxygenCobalt).
 
-Performance work ported or adapted from: upstream pull requests [#1488](https://github.com/OxygenCobalt/Auxio/pull/1488) (shared transliterator) & [#1499](https://github.com/OxygenCobalt/Auxio/pull/1499) (library from the cache at startup), [#1437](https://github.com/OxygenCobalt/Auxio/pull/1437) (fast scrolling, cover thread pool & queue window), & the tag reader leak fix from [HrshD1eux/Music_Player](https://github.com/HrshD1eux/Music_Player).
+Performance work ported or adapted from: upstream pull requests [#1488](https://github.com/OxygenCobalt/Auxio/pull/1488) (shared transliterator) & [#1499](https://github.com/OxygenCobalt/Auxio/pull/1499) (library from the cache at startup), [#1437](https://github.com/OxygenCobalt/Auxio/pull/1437) (fast scrolling, cover thread pool & queue window), the tag reader leak fix from [HrshD1eux/Music_Player](https://github.com/HrshD1eux/Music_Player), the benchmark module, based on [Gramophone](https://github.com/FoedusProgramme/Gramophone)'s, & an idea for resetting the music cache between benchmark runs from [NeriPlayer](https://github.com/cwuom/NeriPlayer).
 
 [![GNU GPLv3 Image](https://www.gnu.org/graphics/gplv3-127x51.png)](http://www.gnu.org/licenses/gpl-3.0.en.html)
 
