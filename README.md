@@ -51,6 +51,7 @@ Playback based on Media3 ExoPlayer · Material Design UI · multiple artists, di
 **Playback**
 - Playback speed & pitch
 - Sleep timer with fade-out or "finish the current song"
+- Queue modes: extend the queue automatically by genre, by artist or randomly, play a random library song in between, or stop after the current song (long-press repeat or shuffle)
 - Crossfade between songs (0–12 s), gapless within albums
 - True Gapless: trims silence at the start & end of each song (off by default; replaces crossfade while on)
 - Resume long songs: songs of 15 minutes or longer continue where they were left off (off by default, currently untested)
@@ -91,7 +92,7 @@ Measured on a phone with about 8,000 songs (release build, System mode).
 ### Planned
 
 - Phone & PC sync improvements as they come up
-- Queue modes: extend the queue automatically, mix in random library songs, shuffle by decade or mood, stop after the current song
+- More queue modes: shuffle by decade or mood
 - Spaced Shuffle
 - Custom theme (we're going skeumorphic & hifi babyyyyy but holy moly is it gonna take a while because I want to do this without AI)
 
