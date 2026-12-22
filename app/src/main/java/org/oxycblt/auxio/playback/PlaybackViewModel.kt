@@ -507,6 +507,17 @@ constructor(
     }
 
     /**
+     * Play a [Song] from a list of [Song]s.
+     *
+     * @param song The [Song] to start with. Must be in [songs].
+     * @param songs The [Song]s to queue.
+     */
+    fun play(song: Song, songs: List<Song>) {
+        L.d("Playing $song from ${songs.size} songs")
+        playImpl(commandFactory.songFromSongs(song, songs, ShuffleMode.IMPLICIT))
+    }
+
+    /**
      * Shuffle a list of [Song]s.
      *
      * @param songs The [Song]s to shuffle.

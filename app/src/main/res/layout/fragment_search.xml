@@ -23,6 +23,7 @@
                 android:id="@+id/search_normal_toolbar"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
+                app:menu="@menu/toolbar_tag_search"
                 app:navigationIcon="@drawable/ic_back_24">
 
                 <com.google.android.material.textfield.TextInputEditText
@@ -134,6 +135,43 @@
                     android:focusable="true"
                     android:checkable="true"
                     android:text="@string/lbl_moods" />
+
+            </com.google.android.material.chip.ChipGroup>
+
+        </HorizontalScrollView>
+
+        <HorizontalScrollView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_gravity="center"
+            android:scrollbars="none">
+
+            <com.google.android.material.chip.ChipGroup
+                android:id="@+id/search_tags"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:paddingHorizontal="@dimen/spacing_medium"
+                app:singleLine="true">
+
+                <com.google.android.material.chip.Chip
+                    android:id="@+id/search_pick_genres"
+                    style="@style/Widget.Auxio.Chip.Filter"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:checkable="false"
+                    android:clickable="true"
+                    android:focusable="true"
+                    android:text="@string/lbl_pick_genres" />
+
+                <com.google.android.material.chip.Chip
+                    android:id="@+id/search_pick_moods"
+                    style="@style/Widget.Auxio.Chip.Filter"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:checkable="false"
+                    android:clickable="true"
+                    android:focusable="true"
+                    android:text="@string/lbl_pick_moods" />
 
             </com.google.android.material.chip.ChipGroup>
 

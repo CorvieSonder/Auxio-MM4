@@ -38,6 +38,8 @@ import org.oxycblt.auxio.music.MusicType
 import org.oxycblt.auxio.playback.PlaySong
 import org.oxycblt.auxio.playback.PlaybackSettings
 import org.oxycblt.musikr.Library
+import org.oxycblt.musikr.Music
+import org.oxycblt.musikr.MusicParent
 import org.oxycblt.musikr.Song
 import timber.log.Timber as L
 
@@ -62,6 +64,10 @@ constructor(
     val searchResults: StateFlow<List<Item>>
         field = MutableStateFlow(listOf<Item>())
 
+    /** The genres or moods picked to search for. */
+    val tagFilter: StateFlow<TagFilter>
+        field = MutableStateFlow(TagFilter())
+
     /** The [PlaySong] instructions to use when playing a [Song]. */
     val playWith
         get() = playbackSettings.playInListWith
@@ -77,8 +83,18 @@ constructor(
     override fun onMusicChanges(changes: MusicRepository.Changes) {
         if (changes.deviceLibrary || changes.userLibrary) {
             L.d("Music changed, re-searching library")
+            dropMissingTags()
             search(lastQuery)
         }
+    }
+
+    /** Unpick tags that are no longer in the library, as they would match nothing. */
+    private fun dropMissingTags() {
+        val library = musicRepository.library ?: return
+        val current = tagFilter.value
+        if (!current.isActive) return
+        val existing = current.type.allIn(library).mapTo(mutableSetOf()) { it.uid }
+        tagFilter.value = current.copy(picked = current.picked intersect existing)
     }
 
     /**
@@ -93,7 +109,8 @@ constructor(
         lastQuery = query
 
         val library = musicRepository.library
-        if (query.isNullOrEmpty() || library == null) {
+        val tags = tagFilter.value
+        if (library == null || (query.isNullOrEmpty() && !tags.isActive)) {
             L.d("Cannot search for the current query, aborting")
             searchResults.value = listOf()
             return
@@ -103,7 +120,13 @@ constructor(
         L.d("Searching music library for $query")
         currentSearchJob =
             viewModelScope.launch(Dispatchers.Default) {
-                searchResults.value = searchImpl(library, query).also { yield() }
+                searchResults.value =
+                    if (tags.isActive) {
+                            searchTagsImpl(library, query.orEmpty(), tags)
+                        } else {
+                            searchImpl(library, query.orEmpty())
+                        }
+                        .also { yield() }
             }
     }
 
@@ -133,8 +156,47 @@ constructor(
                 )
             }
 
-        val results = searchEngine.search(items, query)
+        return createList(searchEngine.search(items, query))
+    }
 
+    /**
+     * Search only the songs that match the picked tags, and their artists. Text also finds songs by
+     * the name of their artists.
+     */
+    private suspend fun searchTagsImpl(
+        library: Library,
+        query: String,
+        tags: TagFilter,
+    ): List<Item> {
+        val filters = searchSettings.filters
+        val showArtists = MusicType.ARTISTS in filters
+        val showSongs = MusicType.SONGS in filters || !showArtists
+        val songs = tags.songsIn(library)
+        val artists = songs.flatMapTo(mutableSetOf()) { it.artists }
+
+        if (query.isEmpty()) {
+            // Every artist would only push the songs down, so they have to be asked for.
+            return createList(
+                SearchEngine.Items(
+                    songs = songs.takeIf { showSongs && it.isNotEmpty() },
+                    artists = artists.takeIf { showArtists && it.isNotEmpty() },
+                ),
+            )
+        }
+
+        val found = searchEngine.search(SearchEngine.Items(songs = songs, artists = artists), query)
+        val foundSongs = found.songs.orEmpty().toSet()
+        val foundArtists = found.artists.orEmpty().toSet()
+        val allSongs = songs.filter { it in foundSongs || it.artists.any(foundArtists::contains) }
+        return createList(
+            SearchEngine.Items(
+                songs = allSongs.takeIf { showSongs && it.isNotEmpty() },
+                artists = found.artists.takeIf { showArtists || MusicType.SONGS !in filters },
+            ),
+        )
+    }
+
+    private fun createList(results: SearchEngine.Items): List<Item> {
         return buildList {
             results.artists?.let {
                 L.d("Adding ${it.size} artists to search results")
@@ -218,6 +280,49 @@ constructor(
         searchSettings.filters = filters
         search(lastQuery)
     }
+
+    /** Get all tags of a type in the library, sorted by name. */
+    fun tagsOf(type: TagType): List<MusicParent> {
+        val library = musicRepository.library ?: return emptyList()
+        return when (type) {
+            TagType.GENRES -> SORT.genres(library.genres)
+            TagType.MOODS -> SORT.moods(library.moods)
+        }
+    }
+
+    /**
+     * Update the tags to search for. Replaces picked tags of another type. Will trigger a research.
+     *
+     * @param type The type of the tags.
+     * @param picked The [Music.UID]s of the tags, empty to search without tags.
+     */
+    fun pickTags(type: TagType, picked: Set<Music.UID>) {
+        tagFilter.value = tagFilter.value.copy(type = type, picked = picked.toSet())
+        search(lastQuery)
+    }
+
+    /** Switch between songs with all picked tags and songs with any of them. */
+    fun toggleTagMatchMode() {
+        val current = tagFilter.value
+        tagFilter.value =
+            current.copy(
+                mode =
+                    when (current.mode) {
+                        TagMatchMode.ALL -> TagMatchMode.ANY
+                        TagMatchMode.ANY -> TagMatchMode.ALL
+                    },
+            )
+        search(lastQuery)
+    }
+
+    /** The songs to queue when a song in the results is tapped, null to use [playWith]. */
+    val songsToQueue: List<Song>?
+        get() =
+            if (tagFilter.value.isActive && searchSettings.playTagResults) {
+                searchResults.value.filterIsInstance<Song>()
+            } else {
+                null
+            }
 
     private companion object {
         val SORT = Sort(Sort.Mode.ByName, Sort.Direction.ASCENDING)
