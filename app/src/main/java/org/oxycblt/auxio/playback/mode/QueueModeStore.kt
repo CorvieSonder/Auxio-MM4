@@ -59,6 +59,7 @@ class QueueModeStore @Inject constructor(@ApplicationContext private val context
             AddedSongs(
                 extended = readUids(R.string.set_key_queue_extended),
                 interleaved = readUids(R.string.set_key_queue_interleaved),
+                moved = readUids(R.string.set_key_queue_moved),
             )
         set(value) = preferences.edit {
             putStringSet(
@@ -68,6 +69,10 @@ class QueueModeStore @Inject constructor(@ApplicationContext private val context
             putStringSet(
                 context.getString(R.string.set_key_queue_interleaved),
                 value.interleaved.mapTo(mutableSetOf()) { it.toString() },
+            )
+            putStringSet(
+                context.getString(R.string.set_key_queue_moved),
+                value.moved.mapTo(mutableSetOf()) { it.toString() },
             )
         }
 
@@ -84,14 +89,25 @@ class QueueModeStore @Inject constructor(@ApplicationContext private val context
  *
  * @param extended The songs added to the end of the queue.
  * @param interleaved The random songs added between the songs of the queue.
+ * @param moved The songs of [interleaved] that were already in the queue and only brought forward,
+ *   so they must not be lost when the random songs are removed.
  */
 data class AddedSongs(
     val extended: Set<Music.UID> = emptySet(),
     val interleaved: Set<Music.UID> = emptySet(),
+    val moved: Set<Music.UID> = emptySet(),
 ) {
     /** Whether the given song was added to the queue. */
     operator fun contains(uid: Music.UID) = uid in extended || uid in interleaved
 
     /** Whether no songs were added to the queue. */
     fun isEmpty() = extended.isEmpty() && interleaved.isEmpty()
+
+    /** Keep only the songs that [predicate] is true for. */
+    fun filter(predicate: (Music.UID) -> Boolean) =
+        AddedSongs(
+            extended.filterTo(mutableSetOf(), predicate),
+            interleaved.filterTo(mutableSetOf(), predicate),
+            moved.filterTo(mutableSetOf(), predicate),
+        )
 }

@@ -22,6 +22,7 @@ import org.oxycblt.auxio.search.TagMatchMode
 import org.oxycblt.auxio.search.filterByTags
 import org.oxycblt.musikr.Music
 import org.oxycblt.musikr.Song
+import org.oxycblt.musikr.tag.Name
 
 /**
  * Pick random songs to extend a queue with, matching a [seed] song as the [mode] asks for.
@@ -38,8 +39,8 @@ fun Collection<Song>.pickSimilar(
     count: Int,
 ): List<Song> =
     when (mode) {
-        QueueMode.EXTEND_BY_GENRE -> sharing(seed) { song -> song.genres.map { it.uid } }
-        QueueMode.EXTEND_BY_ARTIST -> sharing(seed) { song -> song.artists.map { it.uid } }
+        QueueMode.EXTEND_BY_GENRE -> sharing(seed) { song -> song.genres.knownUids() }
+        QueueMode.EXTEND_BY_ARTIST -> sharing(seed) { song -> song.artists.knownUids() }
         QueueMode.EXTEND_RANDOMLY -> this
         QueueMode.END_AFTER_SONG -> emptyList()
     }.pickRandom(exclude, count)
@@ -55,6 +56,9 @@ fun Collection<Song>.pickRandom(exclude: Set<Music.UID>, count: Int): List<Song>
 }
     .shuffled()
     .take(count)
+
+// Songs without a tag all share the same placeholder, but that does not make them similar.
+private fun List<Music>.knownUids() = filter { it.name is Name.Known }.map { it.uid }
 
 private inline fun Collection<Song>.sharing(seed: Song, tagsOf: (Song) -> List<Music.UID>) =
     filterByTags(tagsOf(seed).toSet(), TagMatchMode.ANY, tagsOf)
