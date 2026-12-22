@@ -163,6 +163,15 @@ interface PlaybackStateManager {
     fun addToQueue(song: Song) = addToQueue(listOf(song))
 
     /**
+     * Change the [Song]s after the current one, all at once.
+     *
+     * @param remove The queue positions of the [Song]s to remove.
+     * @param insert The [Song]s to insert, by the queue position that they go before. Positions are
+     *   those after the [Song]s were removed, and the size of the queue adds to the end.
+     */
+    fun editUpcoming(remove: Set<Int>, insert: Map<Int, List<Song>>)
+
+    /**
      * Move a [Song] in the queue.
      *
      * @param src The position of the [Song] to move in the queue.
@@ -502,6 +511,13 @@ class PlaybackStateManagerImpl @Inject constructor() : PlaybackStateManager {
         }
     }
 
+    @Synchronized
+    override fun editUpcoming(remove: Set<Int>, insert: Map<Int, List<Song>>) {
+        val stateHolder = stateHolder ?: return
+        L.d("Editing upcoming songs")
+        stateHolder.editUpcoming(remove, insert, StateAck.UpcomingEdited)
+    }
+
     private class QueueCommand(override val queue: List<Song>) : PlaybackCommand {
         override val song: Song? = null
         override val parent: MusicParent? = null
@@ -607,6 +623,14 @@ class PlaybackStateManagerImpl @Inject constructor() : PlaybackStateManager {
                 val rawQueue = stateHolder.resolveQueue()
                 val change =
                     QueueChange(QueueChange.Type.MAPPING, UpdateInstructions.Add(ack.at, ack.size))
+                stateMirror = stateMirror.copy(queue = rawQueue.resolveSongs(), rawQueue = rawQueue)
+                listeners.forEach {
+                    it.onQueueChanged(stateMirror.queue, stateMirror.index, change)
+                }
+            }
+            is StateAck.UpcomingEdited -> {
+                val rawQueue = stateHolder.resolveQueue()
+                val change = QueueChange(QueueChange.Type.MAPPING, UpdateInstructions.Diff)
                 stateMirror = stateMirror.copy(queue = rawQueue.resolveSongs(), rawQueue = rawQueue)
                 listeners.forEach {
                     it.onQueueChanged(stateMirror.queue, stateMirror.index, change)

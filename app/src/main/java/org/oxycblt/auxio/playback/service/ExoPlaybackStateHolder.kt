@@ -297,6 +297,7 @@ class ExoPlaybackStateHolder(
     override fun newPlayback(command: PlaybackCommand) {
         crossfade.cancel()
         resume.saveCurrent()
+        queueModes.onNewSelection()
         parent = command.parent
         player.shuffleModeEnabled = command.shuffled
         player.setMediaItems(command.queue.map { it.buildMediaItem(command.parent) })
@@ -408,6 +409,31 @@ class ExoPlaybackStateHolder(
 
     override fun addToQueue(songs: List<Song>, ack: StateAck.AddToQueue) {
         player.addMediaItems(songs.map { it.buildMediaItem(parent) })
+        playbackManager.ack(this, ack)
+        deferSave()
+    }
+
+    override fun editUpcoming(
+        remove: Set<Int>,
+        insert: Map<Int, List<Song>>,
+        ack: StateAck.UpcomingEdited,
+    ) {
+        val initial = player.unscrambleQueueIndices()
+        remove.map { initial[it] }.sortedDescending().forEach { player.removeMediaItem(it) }
+
+        // Go from the end of the queue to the start, so that the positions of the songs that are
+        // yet to be inserted stay valid. Where a position is in the player can still change.
+        val indices = player.unscrambleQueueIndices().toMutableList()
+        insert.toSortedMap(reverseOrder()).forEach { (position, songs) ->
+            val items = songs.map { it.buildMediaItem(parent) }
+            val at = indices.getOrNull(position)
+            if (at == null) {
+                player.addMediaItems(items)
+            } else {
+                player.addMediaItems(at, items)
+                indices.replaceAll { if (it >= at) it + items.size else it }
+            }
+        }
         playbackManager.ack(this, ack)
         deferSave()
     }

@@ -243,7 +243,7 @@ class PlaybackPanelFragment :
         }
         binding.playbackSkipNext.setOnClickListener { playbackModel.next() }
         binding.playbackShuffle.apply {
-            setOnClickListener { playbackModel.toggleShuffled() }
+            setOnClickListener { queueModeModel.toggleShuffle() }
             setOnLongClickListener {
                 queueModeModel.openShuffleMenu(it)
                 true

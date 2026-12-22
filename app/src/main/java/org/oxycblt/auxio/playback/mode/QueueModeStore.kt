@@ -59,7 +59,6 @@ class QueueModeStore @Inject constructor(@ApplicationContext private val context
             AddedSongs(
                 extended = readUids(R.string.set_key_queue_extended),
                 interleaved = readUids(R.string.set_key_queue_interleaved),
-                queueId = preferences.getString(context.getString(R.string.set_key_queue_id), null),
             )
         set(value) = preferences.edit {
             putStringSet(
@@ -70,7 +69,6 @@ class QueueModeStore @Inject constructor(@ApplicationContext private val context
                 context.getString(R.string.set_key_queue_interleaved),
                 value.interleaved.mapTo(mutableSetOf()) { it.toString() },
             )
-            putString(context.getString(R.string.set_key_queue_id), value.queueId)
         }
 
     private fun readUids(key: Int) =
@@ -86,12 +84,10 @@ class QueueModeStore @Inject constructor(@ApplicationContext private val context
  *
  * @param extended The songs added to the end of the queue.
  * @param interleaved The random songs added between the songs of the queue.
- * @param queueId Identifies the queue that the songs were added to.
  */
 data class AddedSongs(
     val extended: Set<Music.UID> = emptySet(),
     val interleaved: Set<Music.UID> = emptySet(),
-    val queueId: String? = null,
 ) {
     /** Whether the given song was added to the queue. */
     operator fun contains(uid: Music.UID) = uid in extended || uid in interleaved

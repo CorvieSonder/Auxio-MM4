@@ -64,6 +64,12 @@ interface QueueModeController {
      */
     fun setEveryOther(enabled: Boolean)
 
+    /**
+     * Called by the player when something new is about to play, but not when the last queue is
+     * restored. Turns everything off, as the modes are meant for the queue they were picked in.
+     */
+    fun onNewSelection()
+
     /** Called by the player when it has paused at the end of a song. */
     fun onPausedAtSongEnd()
 
@@ -92,10 +98,13 @@ constructor(
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
     private var job: Job? = null
     private var listener: QueueModeController.Listener? = null
-    // Whether the current song still needs a check for a random song after it. Not set when the
-    // user edits the queue, as they could not remove or replace the random song otherwise.
+    // Whether random songs may be missing between the next songs. Not set when the user edits the
+    // queue, as they could not remove or replace the random songs otherwise.
     private var interleaveDue = false
-    private var extendingLast = false
+    // Whether the random songs that are still to come have to be removed.
+    private var cleanDue = false
+    // Whether the queue is being changed by this class.
+    private var applying = false
 
     override val mode: StateFlow<QueueMode?>
         field = MutableStateFlow(store.mode)
@@ -134,7 +143,19 @@ constructor(
         everyOther.value = enabled
         store.everyOther = enabled
         interleaveDue = enabled
+        cleanDue = !enabled
         update()
+    }
+
+    override fun onNewSelection() {
+        job?.cancel()
+        mode.value = null
+        store.mode = null
+        everyOther.value = false
+        store.everyOther = false
+        cleanDue = false
+        changeAdded(AddedSongs())
+        listener?.onQueueModeChanged()
     }
 
     override fun onPausedAtSongEnd() {
@@ -158,7 +179,8 @@ constructor(
     }
 
     override fun onQueueChanged(queue: List<Song>, index: Int, change: QueueChange) {
-        if (change.type == QueueChange.Type.SONG || extendingLast) {
+        if (applying) return
+        if (change.type == QueueChange.Type.SONG) {
             interleaveDue = true
         }
         trackQueue(queue)
@@ -166,7 +188,9 @@ constructor(
     }
 
     override fun onQueueReordered(queue: List<Song>, index: Int, isShuffled: Boolean) {
+        // The random songs are not in between anymore, so start over.
         interleaveDue = true
+        cleanDue = everyOther.value
         trackQueue(queue)
         update()
     }
@@ -177,100 +201,50 @@ constructor(
         index: Int,
         isShuffled: Boolean,
     ) {
-        // This is also called when the last queue is restored, in which case the added songs are
-        // still in it.
-        if (!added.value.isEmpty() && added.value.queueId != queue.identify()) {
-            changeAdded(AddedSongs())
-        }
+        trackQueue(queue)
         interleaveDue = true
         update()
     }
 
     // --- INTERNAL FUNCTIONS ---
 
-    /** Check if the queue needs more songs, and add them if so. */
+    /** Check if the songs after the current one have to change, and change them if so. */
     private fun update() {
         job?.cancel()
         val queue = playbackManager.queue
         val index = playbackManager.index
-        val current = queue.getOrNull(index) ?: return
-        val interleaved = added.value.interleaved
+        if (index !in queue.indices) return
+        val extendMode = mode.value?.takeIf { it != QueueMode.END_AFTER_SONG }
+        val interleave = everyOther.value && interleaveDue
+        if (extendMode == null && !interleave && !cleanDue) return
 
-        val extendMode =
-            mode.value?.takeIf {
-                it != QueueMode.END_AFTER_SONG && queue.lastIndex - index <= MIN_LEFT
-            }
-        val next = queue.getOrNull(index + 1)
-        val interleave =
-            everyOther.value &&
-                interleaveDue &&
-                next != null &&
-                current.uid !in interleaved &&
-                next.uid !in interleaved
-        if (!interleave) {
-            interleaveDue = false
-        }
-        if (extendMode == null && !interleave) return
-
-        // Any change to the queue or the modes cancels this job, so nothing here can be outdated
-        // by the time that the songs are added.
+        // Any change to the queue or the modes cancels this job, so the plan cannot be outdated by
+        // the time that it is applied.
         job = scope.launch {
             val library = musicRepository.library ?: return@launch
-            val (extension, between) =
-                withContext(Dispatchers.Default) {
-                    val exclude = queue.mapTo(mutableSetOf()) { it.uid }
-                    val extension =
-                        extendMode
-                            ?.let {
-                                library.songs.pickSimilar(it, seed(queue, index), exclude, BATCH)
-                            }
-                            .orEmpty()
-                    extension.mapTo(exclude) { it.uid }
-                    val between =
-                        if (interleave) library.songs.pickRandom(exclude, 1) else emptyList()
-                    extension to between
-                }
+            val clean = cleanDue
+            val planner = QueuePlanner(library.songs, queue, index, added.value)
+            val plan =
+                withContext(Dispatchers.Default) { planner.plan(extendMode, clean, interleave) }
             interleaveDue = false
-            L.d("Adding ${between.size} songs in between and ${extension.size} at the end")
-            // Songs are marked right before they are added, so that the queue already shows them
-            // as added. Marks of songs that are not in the queue yet are lost when it changes.
-            if (between.isNotEmpty()) {
-                val marks = added.value
-                changeAdded(marks.copy(interleaved = marks.interleaved + between.map { it.uid }))
-                playbackManager.playNext(between)
-            }
-            if (extension.isNotEmpty()) {
-                val marks = added.value
-                changeAdded(marks.copy(extended = marks.extended + extension.map { it.uid }))
-                // The last song had nothing after it to play a random song before, but now does.
-                extendingLast = next == null
-                playbackManager.addToQueue(extension)
-                extendingLast = false
-            }
+            cleanDue = false
+            if (plan.isEmpty()) return@launch
+            L.d("Changing queue [removed=${plan.remove.size} inserted=${plan.insert.size}]")
+            // Mark the songs first, so that the queue already shows them as added.
+            changeAdded(plan.added)
+            applying = true
+            playbackManager.editUpcoming(plan.remove, plan.insert)
+            applying = false
         }
     }
 
-    /**
-     * Get the song that decides what the queue is extended with. This is the last one that was not
-     * added, so that the added songs do not drift away from what the user picked.
-     */
-    private fun seed(queue: List<Song>, index: Int): Song {
-        val added = added.value
-        return (index downTo 0).firstOrNull { queue[it].uid !in added }?.let { queue[it] }
-            ?: queue[index]
-    }
-
-    /** Keep the added songs in line with the queue after it was edited. */
+    /** Forget added songs that are not in the queue anymore. */
     private fun trackQueue(queue: List<Song>) {
         val current = added.value
         if (current.isEmpty()) return
         val uids = queue.mapTo(mutableSetOf()) { it.uid }
         changeAdded(
-            AddedSongs(
-                extended = current.extended.intersect(uids),
-                interleaved = current.interleaved.intersect(uids),
-                queueId = queue.identify(),
-            ),
+            AddedSongs(current.extended.intersect(uids), current.interleaved.intersect(uids)),
         )
     }
 
@@ -278,15 +252,5 @@ constructor(
         if (added.value == new) return
         added.value = new
         store.added = new
-    }
-
-    /** A cheap way to tell a restored queue from a new one, which would not have added songs. */
-    private fun List<Song>.identify() = "$size ${firstOrNull()?.uid} ${lastOrNull()?.uid}"
-
-    private companion object {
-        /** Extend the queue once there are this many songs or fewer after the current one. */
-        const val MIN_LEFT = 5
-        /** How many songs to extend the queue with at once. */
-        const val BATCH = 10
     }
 }

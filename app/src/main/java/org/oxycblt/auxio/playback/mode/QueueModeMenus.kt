@@ -18,10 +18,8 @@
  
 package org.oxycblt.auxio.playback.mode
 
-import android.view.Menu
 import android.view.View
 import androidx.annotation.StringRes
-import androidx.appcompat.widget.PopupMenu
 import com.google.android.material.button.MaterialButton
 import org.oxycblt.auxio.R
 import org.oxycblt.auxio.playback.state.RepeatMode
@@ -32,18 +30,13 @@ import org.oxycblt.auxio.playback.state.RepeatMode
  * @param anchor The button to show the menu at.
  */
 fun QueueModeViewModel.openRepeatMenu(anchor: View) {
-    val popup = PopupMenu(anchor.context, anchor)
     val activeMode = mode.value
-    RepeatMode.entries.forEach { repeat ->
-        popup.menu.addChoice(repeat.title, activeMode == null && repeat == repeatMode) {
-            pick(repeat)
+    val repeats =
+        RepeatMode.entries.map {
+            Choice(it.title, activeMode == null && it == repeatMode) { pick(it) }
         }
-    }
-    QueueMode.entries.forEach { mode ->
-        popup.menu.addChoice(mode.title, mode == activeMode) { pick(mode) }
-    }
-    popup.menu.setGroupCheckable(Menu.NONE, true, true)
-    popup.show()
+    val modes = QueueMode.entries.map { Choice(it.title, it == activeMode) { pick(it) } }
+    anchor.showChoices(repeats + modes)
 }
 
 /**
@@ -52,9 +45,15 @@ fun QueueModeViewModel.openRepeatMenu(anchor: View) {
  * @param anchor The button to show the menu at.
  */
 fun QueueModeViewModel.openShuffleMenu(anchor: View) {
-    val popup = PopupMenu(anchor.context, anchor)
-    popup.menu.addChoice(R.string.lbl_every_other_shuffle, everyOther.value) { toggleEveryOther() }
-    popup.show()
+    val between = everyOther.value
+    anchor.showChoices(
+        listOf(
+            Choice(R.string.lbl_shuffle_off, !between && !isShuffled) { pickShuffle(false) },
+            Choice(R.string.lbl_shuffle, !between && isShuffled) { pickShuffle(true) },
+            Choice(R.string.lbl_shuffle_shortcut_long, false) { shuffleAll() },
+            Choice(R.string.lbl_every_other_shuffle, between) { pickEveryOther() },
+        ),
+    )
 }
 
 /** Show the active [RepeatMode] or [QueueMode] on a repeat button. */
@@ -70,7 +69,7 @@ fun MaterialButton.showShuffle(isShuffled: Boolean, everyOther: Boolean) {
     setIconResource(
         if (everyOther) R.drawable.ic_every_other_shuffle_24 else R.drawable.sel_shuffle_state_24,
     )
-    isChecked = isShuffled
+    isChecked = isShuffled || everyOther
 }
 
 private val RepeatMode.title: Int
@@ -81,10 +80,3 @@ private val RepeatMode.title: Int
             RepeatMode.ALL -> R.string.lbl_repeat_queue
             RepeatMode.TRACK -> R.string.lbl_repeat_song
         }
-
-private fun Menu.addChoice(@StringRes title: Int, checked: Boolean, onPick: () -> Unit) {
-    add(title).setCheckable(true).setChecked(checked).setOnMenuItemClickListener {
-        onPick()
-        true
-    }
-}
