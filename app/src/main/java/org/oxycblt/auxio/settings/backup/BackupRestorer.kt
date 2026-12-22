@@ -43,8 +43,10 @@ object BackupRestorer {
         // Remove the marker first: a backup that crashes the restore is not tried again.
         File(staging, READY_MARKER).delete()
         try {
-            applyDatabases(context, File(staging, BackupFormat.DB_DIR))
-            applyPrefs(context, File(staging, BackupFormat.PREFS))
+            val databases = File(staging, BackupFormat.DB_DIR)
+            val hasQueue = File(databases, BackupFormat.QUEUE_DATABASE).isFile
+            applyDatabases(context, databases)
+            applyPrefs(context, File(staging, BackupFormat.PREFS), hasQueue)
         } finally {
             staging.deleteRecursively()
         }
@@ -68,7 +70,7 @@ object BackupRestorer {
         }
     }
 
-    private fun applyPrefs(context: Context, file: File) {
+    private fun applyPrefs(context: Context, file: File, hasQueue: Boolean) {
         if (!file.isFile) return
         val json = JSONObject(file.readText())
         for (portable in json.keys()) {
@@ -77,6 +79,7 @@ object BackupRestorer {
             BackupFormat.applyPrefsJson(
                 context.getSharedPreferences(name, Context.MODE_PRIVATE),
                 json.getJSONObject(portable),
+                hasQueue,
             )
         }
     }

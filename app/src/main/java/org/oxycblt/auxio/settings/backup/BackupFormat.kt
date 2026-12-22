@@ -43,20 +43,22 @@ object BackupFormat {
     const val WAL_SUFFIX = "-wal"
     const val MIME_TYPE = "application/zip"
 
-    /**
-     * Databases that are not backed up: the music cache is rebuilt by a scan, and the playback
-     * queue and resume positions belong to the device they were made on.
-     */
-    private val EXCLUDED_DATABASES = setOf("music_cache.db", "playback_persistence.db", "resume.db")
+    /** The database that holds the playback queue. Backups from older versions do not have it. */
+    const val QUEUE_DATABASE = "playback_persistence.db"
 
-    /** Preferences that describe the playback queue, which is not backed up either. */
-    private val EXCLUDED_PREFS =
+    /**
+     * Databases that are not backed up: the music cache is rebuilt by a scan, and the resume
+     * positions belong to the device they were made on.
+     */
+    private val EXCLUDED_DATABASES = setOf("music_cache.db", "resume.db")
+
+    /** Preferences that describe the queue, so they only make sense with [QUEUE_DATABASE]. */
+    private val QUEUE_PREFS =
         setOf(
             "auxio_queue_mode",
             "auxio_every_other_shuffle",
             "auxio_queue_extended",
             "auxio_queue_interleaved",
-            "auxio_queue_moved",
             "auxio_queue_queued",
         )
 
@@ -114,16 +116,11 @@ object BackupFormat {
             else -> false
         }
 
-    /**
-     * Whether a preference only makes sense on this install, so it is not backed up or replaced.
-     */
-    private fun isLocal(key: String, value: Any?) = key in EXCLUDED_PREFS || isFolderValue(value)
-
-    /** Every value of [prefs] as JSON, with its type, leaving out local values. */
+    /** Every value of [prefs] as JSON, with its type, leaving out folder permissions. */
     fun prefsToJson(prefs: SharedPreferences): JSONObject {
         val json = JSONObject()
         for ((key, value) in prefs.all) {
-            if (isLocal(key, value)) continue
+            if (isFolderValue(value)) continue
             val entry =
                 when (value) {
                     is Boolean -> typed("boolean", value)
@@ -140,17 +137,20 @@ object BackupFormat {
     }
 
     /**
-     * Replace the contents of [prefs] with [json]. Local values already in [prefs] are kept, since
-     * the backup cannot carry folder permissions or the queue.
+     * Replace the contents of [prefs] with [json]. Folder permissions already in [prefs] are kept,
+     * since the backup cannot carry them.
+     *
+     * @param hasQueue Whether the backup holds the queue. If not, the current queue stays, and so
+     *   do the values that describe it.
      */
-    fun applyPrefsJson(prefs: SharedPreferences, json: JSONObject) {
+    fun applyPrefsJson(prefs: SharedPreferences, json: JSONObject, hasQueue: Boolean) {
+        fun isKept(key: String) = !hasQueue && key in QUEUE_PREFS
         val editor = prefs.edit()
         for ((key, value) in prefs.all) {
-            if (!isLocal(key, value)) editor.remove(key)
+            if (!isKept(key) && !isFolderValue(value)) editor.remove(key)
         }
         for (key in json.keys()) {
-            // Older backups can still hold these.
-            if (key in EXCLUDED_PREFS) continue
+            if (isKept(key)) continue
             val entry = json.optJSONObject(key) ?: continue
             when (entry.optString("type")) {
                 "boolean" -> editor.putBoolean(key, entry.getBoolean("value"))
