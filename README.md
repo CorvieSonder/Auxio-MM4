@@ -63,6 +63,7 @@ Playback based on Media3 ExoPlayer · Material Design UI · multiple artists, di
 - Delete songs from a playlist or from the device
 - Use a song as the ringtone
 - Search bar in Settings
+- Search by genre or mood: pick several & find songs that have all of them (AND) or any of them (OR); type to narrow by song or artist; tapping a result plays everything found (can be turned off)
 - Back up & restore settings & app data (playlists, moods, ratings, listened status) as a zip file; music folders are picked again after a restore
 - Listened status: export which songs were played to the end, & when, as a CSV file
 
@@ -90,6 +91,8 @@ Measured on a phone with about 8,000 songs (release build, System mode).
 ### Planned
 
 - Phone & PC sync improvements as they come up
+- Queue modes: extend the queue automatically, mix in random library songs, shuffle by decade or mood, stop after the current song
+- Spaced Shuffle
 - Custom theme (we're going skeumorphic & hifi babyyyyy but holy moly is it gonna take a while because I want to do this without AI)
 
 ## MediaMonkey 4 scripts
