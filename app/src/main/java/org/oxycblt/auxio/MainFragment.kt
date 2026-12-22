@@ -579,15 +579,15 @@ class MainFragment :
         when (show) {
             is Show.SongAlbumDetails,
             is Show.ArtistDetails,
-            is Show.AlbumDetails -> playbackModel.openMain()
-            is Show.SongDetails,
-            is Show.SongArtistDecision,
-            is Show.AlbumArtistDecision,
+            is Show.AlbumDetails,
             is Show.GenreDetails,
             is Show.ComposerDetails,
             is Show.MoodDetails,
             is Show.GroupingDetails,
-            is Show.CustomValueDetails,
+            is Show.CustomValueDetails -> playbackModel.openMain()
+            is Show.SongDetails,
+            is Show.SongArtistDecision,
+            is Show.AlbumArtistDecision,
             is Show.PlaylistDetails,
             null -> {}
         }
