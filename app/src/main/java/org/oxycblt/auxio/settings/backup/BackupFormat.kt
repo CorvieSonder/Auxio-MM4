@@ -49,6 +49,16 @@ object BackupFormat {
      */
     private val EXCLUDED_DATABASES = setOf("music_cache.db", "playback_persistence.db", "resume.db")
 
+    /** Preferences that describe the playback queue, which is not backed up either. */
+    private val EXCLUDED_PREFS =
+        setOf(
+            "auxio_queue_mode",
+            "auxio_every_other_shuffle",
+            "auxio_queue_extended",
+            "auxio_queue_interleaved",
+            "auxio_queue_moved",
+        )
+
     /** Values holding folder permissions. These only work in the app that was granted them. */
     private const val URI_MARKER = "content://"
 
@@ -103,11 +113,16 @@ object BackupFormat {
             else -> false
         }
 
-    /** Every value of [prefs] as JSON, with its type, leaving out folder values. */
+    /**
+     * Whether a preference only makes sense on this install, so it is not backed up or replaced.
+     */
+    private fun isLocal(key: String, value: Any?) = key in EXCLUDED_PREFS || isFolderValue(value)
+
+    /** Every value of [prefs] as JSON, with its type, leaving out local values. */
     fun prefsToJson(prefs: SharedPreferences): JSONObject {
         val json = JSONObject()
         for ((key, value) in prefs.all) {
-            if (isFolderValue(value)) continue
+            if (isLocal(key, value)) continue
             val entry =
                 when (value) {
                     is Boolean -> typed("boolean", value)
@@ -124,15 +139,17 @@ object BackupFormat {
     }
 
     /**
-     * Replace the contents of [prefs] with [json]. Folder values already in [prefs] are kept, since
-     * the backup cannot carry their permissions.
+     * Replace the contents of [prefs] with [json]. Local values already in [prefs] are kept, since
+     * the backup cannot carry folder permissions or the queue.
      */
     fun applyPrefsJson(prefs: SharedPreferences, json: JSONObject) {
         val editor = prefs.edit()
         for ((key, value) in prefs.all) {
-            if (!isFolderValue(value)) editor.remove(key)
+            if (!isLocal(key, value)) editor.remove(key)
         }
         for (key in json.keys()) {
+            // Older backups can still hold these.
+            if (key in EXCLUDED_PREFS) continue
             val entry = json.optJSONObject(key) ?: continue
             when (entry.optString("type")) {
                 "boolean" -> editor.putBoolean(key, entry.getBoolean("value"))

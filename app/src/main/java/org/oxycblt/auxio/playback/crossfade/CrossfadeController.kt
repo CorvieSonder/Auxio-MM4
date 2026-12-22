@@ -219,8 +219,9 @@ class CrossfadeController(
     private fun start(item: MediaItem, startAt: Long) {
         handledItem = item
         val tail = tail
-        if (tail == null || !tail.isReady) {
-            // Too late to start the end of the song in step, so play it gaplessly instead.
+        if (tail == null || !tail.isReady || player.pauseAtEndOfMediaItems) {
+            // Too late to start the end of the song in step, so play it gaplessly instead. Or
+            // playback was set to pause after this song once the tail was already prepared.
             L.d("Crossfade not ready, playing gaplessly")
             releaseTail()
             return
@@ -257,8 +258,11 @@ class CrossfadeController(
                 mainFade = cos(t * PI / 2).toFloat()
                 tailFade = sin(t * PI / 2).toFloat()
             }
-            if (player.duration - player.currentPosition < SAFETY_MS) {
-                // The main player is about to move on by itself.
+            if (
+                player.duration - player.currentPosition < SAFETY_MS ||
+                    player.pauseAtEndOfMediaItems
+            ) {
+                // The main player is about to move on or pause by itself.
                 stopFade()
                 return@launch
             }
