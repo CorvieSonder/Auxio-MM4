@@ -26,6 +26,7 @@ import androidx.core.view.isInvisible
 import androidx.recyclerview.widget.RecyclerView
 import com.google.android.material.R as MR
 import com.google.android.material.shape.MaterialShapeDrawable
+import org.oxycblt.auxio.R
 import org.oxycblt.auxio.databinding.ItemEditableSongBinding
 import org.oxycblt.auxio.list.EditClickListListener
 import org.oxycblt.auxio.list.adapter.FlexibleListAdapter
@@ -34,6 +35,7 @@ import org.oxycblt.auxio.list.recycler.MaterialDragCallback
 import org.oxycblt.auxio.list.recycler.SongViewHolder
 import org.oxycblt.auxio.music.resolve
 import org.oxycblt.auxio.music.resolveNames
+import org.oxycblt.auxio.playback.mode.AddedSongs
 import org.oxycblt.auxio.util.context
 import org.oxycblt.auxio.util.getAttrColorCompat
 import org.oxycblt.auxio.util.inflater
@@ -53,6 +55,7 @@ class QueueAdapter(private val listener: EditClickListListener<Song>) :
     // with an index value instead.
     private var currentIndex = 0
     private var isPlaying = false
+    private var added = AddedSongs()
 
     override fun onCreateViewHolder(parent: ViewGroup, viewType: Int) =
         QueueSongViewHolder.from(parent)
@@ -69,6 +72,8 @@ class QueueAdapter(private val listener: EditClickListListener<Song>) :
             viewHolder.bind(getItem(position), listener)
         }
 
+        val song = getItem(position)
+        viewHolder.updateInfo(song, song.uid in added)
         viewHolder.isFuture = position > currentIndex
         viewHolder.updatePlayingIndicator(position == currentIndex, isPlaying)
     }
@@ -117,6 +122,17 @@ class QueueAdapter(private val listener: EditClickListListener<Song>) :
             L.d("Changed play state")
             notifyItemChanged(currentIndex, PAYLOAD_UPDATE_POSITION)
         }
+    }
+
+    /**
+     * Set which songs were added to the queue automatically, so that they can be marked.
+     *
+     * @param added The [AddedSongs] of the queue.
+     */
+    fun setAdded(added: AddedSongs) {
+        if (this.added == added) return
+        this.added = added
+        notifyItemRangeChanged(0, itemCount, PAYLOAD_UPDATE_POSITION)
     }
 
     private companion object {
@@ -174,10 +190,21 @@ class QueueSongViewHolder private constructor(private val binding: ItemEditableS
         listener.bind(song, this, body, binding.songDragHandle)
         binding.songAlbumCover.bind(song)
         binding.songName.text = song.name.resolve(binding.context)
-        binding.songInfo.text = song.artists.resolveNames(binding.context)
         // Not swiping this ViewHolder if it's being re-bound, ensure that the background is
         // not visible. See QueueDragCallback for why this is done.
         binding.background.isInvisible = true
+    }
+
+    /**
+     * Update the song information shown below the name.
+     *
+     * @param song The [Song] bound to this instance.
+     * @param isAdded Whether the song was added to the queue automatically.
+     */
+    fun updateInfo(song: Song, isAdded: Boolean) {
+        val artists = song.artists.resolveNames(binding.context)
+        binding.songInfo.text =
+            if (isAdded) binding.context.getString(R.string.fmt_queue_added, artists) else artists
     }
 
     override fun updatePlayingIndicator(isActive: Boolean, isPlaying: Boolean) {

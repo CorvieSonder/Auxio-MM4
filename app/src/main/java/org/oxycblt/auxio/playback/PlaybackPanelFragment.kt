@@ -42,6 +42,12 @@ import org.oxycblt.auxio.detail.DetailViewModel
 import org.oxycblt.auxio.list.ListViewModel
 import org.oxycblt.auxio.music.resolve
 import org.oxycblt.auxio.music.resolveNames
+import org.oxycblt.auxio.playback.mode.QueueMode
+import org.oxycblt.auxio.playback.mode.QueueModeViewModel
+import org.oxycblt.auxio.playback.mode.openRepeatMenu
+import org.oxycblt.auxio.playback.mode.openShuffleMenu
+import org.oxycblt.auxio.playback.mode.showRepeat
+import org.oxycblt.auxio.playback.mode.showShuffle
 import org.oxycblt.auxio.playback.queue.QueueViewModel
 import org.oxycblt.auxio.playback.state.RepeatMode
 import org.oxycblt.auxio.playback.ui.StyledSeekBar
@@ -80,6 +86,7 @@ class PlaybackPanelFragment :
     private val detailModel: DetailViewModel by activityViewModels()
     private val listModel: ListViewModel by activityViewModels()
     private val queueModel: QueueViewModel by viewModels()
+    private val queueModeModel: QueueModeViewModel by viewModels()
     private var equalizerLauncher: ActivityResultLauncher<Intent>? = null
     private var userAwarePagerCallback: UserAwarePagerCallback? = null
 
@@ -153,7 +160,13 @@ class PlaybackPanelFragment :
 
         // Set up actions
         // TODO: Add better playback button accessibility
-        binding.playbackRepeat.setOnClickListener { playbackModel.toggleRepeatMode() }
+        binding.playbackRepeat.apply {
+            setOnClickListener { queueModeModel.toggleRepeat() }
+            setOnLongClickListener {
+                queueModeModel.openRepeatMenu(it)
+                true
+            }
+        }
         binding.playbackSkipPrev.setOnClickListener { playbackModel.prev() }
         binding.playbackPlayPause.apply {
             @SuppressLint("RestrictedApi")
@@ -166,7 +179,13 @@ class PlaybackPanelFragment :
             setOnClickListener { playbackModel.togglePlaying() }
         }
         binding.playbackSkipNext.setOnClickListener { playbackModel.next() }
-        binding.playbackShuffle.setOnClickListener { playbackModel.toggleShuffled() }
+        binding.playbackShuffle.apply {
+            setOnClickListener { playbackModel.toggleShuffled() }
+            setOnLongClickListener {
+                queueModeModel.openShuffleMenu(it)
+                true
+            }
+        }
         binding.playbackMore?.setOnClickListener {
             playbackModel.song.value?.let {
                 listModel.openMenu(R.menu.playback_song, it, PlaySong.ByItself)
@@ -177,9 +196,9 @@ class PlaybackPanelFragment :
         collectImmediately(playbackModel.song, ::updateSong)
         collectImmediately(playbackModel.parent, ::updateParent)
         collectImmediately(playbackModel.positionDs, ::updatePosition)
-        collectImmediately(playbackModel.repeatMode, ::updateRepeat)
+        collectImmediately(playbackModel.repeatMode, queueModeModel.mode, ::updateRepeat)
         collectImmediately(playbackModel.isPlaying, ::updatePlaying)
-        collectImmediately(playbackModel.isShuffled, ::updateShuffled)
+        collectImmediately(playbackModel.isShuffled, queueModeModel.everyOther, ::updateShuffled)
         collectImmediately(playbackModel.pagerQueue, ::updatePager)
     }
 
@@ -283,10 +302,8 @@ class PlaybackPanelFragment :
         requireBinding().playbackSeekBar?.positionDs = positionDs
     }
 
-    private fun updateRepeat(repeatMode: RepeatMode) {
-        val repeatButton = requireBinding().playbackRepeat
-        repeatButton.isChecked = repeatMode != RepeatMode.NONE
-        repeatButton.setIconResource(repeatMode.icon)
+    private fun updateRepeat(repeatMode: RepeatMode, mode: QueueMode?) {
+        requireBinding().playbackRepeat.showRepeat(repeatMode, mode)
     }
 
     private fun updatePlaying(isPlaying: Boolean) {
@@ -294,8 +311,8 @@ class PlaybackPanelFragment :
         requireBinding().playbackSeekBar?.setWaveEnabled(isPlaying)
     }
 
-    private fun updateShuffled(isShuffled: Boolean) {
-        requireBinding().playbackShuffle.isChecked = isShuffled
+    private fun updateShuffled(isShuffled: Boolean, everyOther: Boolean) {
+        requireBinding().playbackShuffle.showShuffle(isShuffled, everyOther)
     }
 
     private fun updatePager(queue: PagerQueue) {

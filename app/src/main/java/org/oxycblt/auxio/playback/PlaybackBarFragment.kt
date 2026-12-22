@@ -21,12 +21,18 @@ package org.oxycblt.auxio.playback
 import android.os.Bundle
 import android.view.LayoutInflater
 import androidx.fragment.app.activityViewModels
+import androidx.fragment.app.viewModels
 import dagger.hilt.android.AndroidEntryPoint
 import org.oxycblt.auxio.R
 import org.oxycblt.auxio.databinding.FragmentPlaybackBarBinding
 import org.oxycblt.auxio.detail.DetailViewModel
 import org.oxycblt.auxio.music.resolve
 import org.oxycblt.auxio.music.resolveNames
+import org.oxycblt.auxio.playback.mode.QueueModeViewModel
+import org.oxycblt.auxio.playback.mode.openRepeatMenu
+import org.oxycblt.auxio.playback.mode.openShuffleMenu
+import org.oxycblt.auxio.playback.mode.showRepeat
+import org.oxycblt.auxio.playback.mode.showShuffle
 import org.oxycblt.auxio.playback.state.RepeatMode
 import org.oxycblt.auxio.ui.ViewBindingFragment
 import org.oxycblt.auxio.util.collectImmediately
@@ -42,6 +48,7 @@ import timber.log.Timber as L
 class PlaybackBarFragment : ViewBindingFragment<FragmentPlaybackBarBinding>() {
     private val playbackModel: PlaybackViewModel by activityViewModels()
     private val detailModel: DetailViewModel by activityViewModels()
+    private val queueModeModel: QueueModeViewModel by viewModels()
 
     override fun onCreateBinding(inflater: LayoutInflater) =
         FragmentPlaybackBarBinding.inflate(inflater)
@@ -78,6 +85,13 @@ class PlaybackBarFragment : ViewBindingFragment<FragmentPlaybackBarBinding>() {
             playbackModel.isShuffled,
             ::updateBarAction,
         )
+        collectImmediately(queueModeModel.mode, queueModeModel.everyOther) { _, _ ->
+            updateBarAction(
+                playbackModel.currentBarAction.value,
+                playbackModel.repeatMode.value,
+                playbackModel.isShuffled.value,
+            )
+        }
     }
 
     override fun onDestroyBinding(binding: FragmentPlaybackBarBinding) {
@@ -124,6 +138,8 @@ class PlaybackBarFragment : ViewBindingFragment<FragmentPlaybackBarBinding>() {
                         setIconResource(R.drawable.ic_skip_next_24)
                         contentDescription = getString(R.string.desc_skip_next)
                         setOnClickListener { playbackModel.next() }
+                        setOnLongClickListener(null)
+                        isLongClickable = false
                         isChecked = false
                         tag = actionMode
                     }
@@ -133,24 +149,29 @@ class PlaybackBarFragment : ViewBindingFragment<FragmentPlaybackBarBinding>() {
                 L.d("Using repeat mode action")
                 binding.playbackSecondaryAction.apply {
                     if (tag != actionMode) {
-                        contentDescription = getString(R.string.desc_change_repeat)
-                        setOnClickListener { playbackModel.toggleRepeatMode() }
+                        setOnClickListener { queueModeModel.toggleRepeat() }
+                        setOnLongClickListener {
+                            queueModeModel.openRepeatMenu(it)
+                            true
+                        }
                         tag = actionMode
                     }
-                    setIconResource(repeatMode.icon)
-                    isChecked = repeatMode != RepeatMode.NONE
+                    showRepeat(repeatMode, queueModeModel.mode.value)
                 }
             }
             ActionMode.SHUFFLE -> {
                 L.d("Using shuffle action")
                 binding.playbackSecondaryAction.apply {
                     if (tag != actionMode) {
-                        setIconResource(R.drawable.sel_shuffle_state_24)
                         contentDescription = getString(R.string.desc_shuffle)
                         setOnClickListener { playbackModel.toggleShuffled() }
+                        setOnLongClickListener {
+                            queueModeModel.openShuffleMenu(it)
+                            true
+                        }
                         tag = actionMode
                     }
-                    isChecked = isShuffled
+                    showShuffle(isShuffled, queueModeModel.everyOther.value)
                 }
             }
         }

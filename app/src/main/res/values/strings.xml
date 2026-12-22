@@ -135,6 +135,15 @@
     <string name="lbl_play_next">Play next</string>
     <string name="lbl_queue_add">Add to queue</string>
 
+    <string name="lbl_repeat_off">Repeat off</string>
+    <string name="lbl_repeat_queue">Repeat queue</string>
+    <string name="lbl_repeat_song">Repeat song</string>
+    <string name="lbl_extend_by_genre">Auto-extend by genre</string>
+    <string name="lbl_extend_by_artist">Auto-extend by artist</string>
+    <string name="lbl_extend_randomly">Auto-extend randomly</string>
+    <string name="lbl_end_after_song">End after current song</string>
+    <string name="lbl_every_other_shuffle">Random song in between</string>
+
     <string name="lbl_playlist_add">Add to playlist</string>
 
     <string name="lbl_artist_details">Go to artist</string>
@@ -466,6 +475,8 @@
     <string name="fmt_selected">%d selected</string>
     <!-- Currently editing a playlist -->
     <string name="fmt_editing">Editing %s</string>
+    <!-- Info of a song that was added to the queue automatically. %s is the artists. -->
+    <string name="fmt_queue_added">Added • %s</string>
 
     <!-- As in "Disc 1", "Disc 2", etc. in a set -->
     <string name="fmt_disc_no">Disc %d</string>
