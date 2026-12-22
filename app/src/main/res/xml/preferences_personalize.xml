@@ -45,6 +45,12 @@
 
         <SwitchPreferenceCompat
             app:defaultValue="true"
+            app:key="@string/set_key_remove_every_other"
+            app:summary="@string/set_remove_every_other_desc"
+            app:title="@string/set_remove_every_other" />
+
+        <SwitchPreferenceCompat
+            app:defaultValue="true"
             app:key="@string/set_key_keep_shuffle"
             app:summary="@string/set_keep_shuffle_desc"
             app:title="@string/set_keep_shuffle" />

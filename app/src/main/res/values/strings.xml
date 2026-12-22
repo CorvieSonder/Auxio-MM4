@@ -149,7 +149,7 @@
     <string name="err_no_same_artist">No more songs by this artist!</string>
     <string name="msg_queue_mode_reset">New selection, queue mode turned off</string>
     <string name="lbl_every_other_shuffle">Random song in between</string>
-    <!-- Shown on songs that were added to the queue automatically -->
+    <!-- Shown on songs that were added to the queue, automatically or by the user -->
     <string name="lbl_queue_added">Added</string>
 
     <string name="lbl_playlist_add">Add to playlist</string>
@@ -277,6 +277,8 @@
     <string name="set_action_mode_next">Skip to next</string>
     <string name="set_action_mode_repeat">Repeat mode</string>
     <string name="set_behavior">Behavior</string>
+    <string name="set_remove_every_other">Remove random songs when turned off</string>
+    <string name="set_remove_every_other_desc">When turning off \"Random song in between\", remove its songs that are still to come</string>
     <string name="set_play_in_list_with">When playing from the library</string>
     <string name="set_play_in_parent_with">When playing from item details</string>
     <string name="set_play_tag_results">Play all genre or mood search results</string>

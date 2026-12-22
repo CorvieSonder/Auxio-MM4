@@ -61,6 +61,8 @@ class QueuePlanner(
      *
      * @param mode The [QueueMode] to extend the queue for, if any.
      * @param clean Whether to remove the random songs that are still to come.
+     * @param drop Whether [clean] also removes songs that were only brought forward from further
+     *   back, instead of putting them back at the end.
      * @param interleave Whether to add random songs between the next songs.
      * @param restart Whether [mode] was just picked. Removes the songs that the last one added and
      *   extends the queue right away, no matter how many songs are left.
@@ -68,6 +70,7 @@ class QueuePlanner(
     fun plan(
         mode: QueueMode?,
         clean: Boolean,
+        drop: Boolean,
         interleave: Boolean,
         restart: Boolean,
     ): QueuePlan {
@@ -86,9 +89,8 @@ class QueuePlanner(
         val keptSongs = kept.map { queue[it] }
         val picked = extend(keptSongs, mode, restart)
         val extension = picked.orEmpty()
-        // Songs that were only brought forward from further back belong to the queue, so put them
-        // back at the end rather than losing them.
-        val putBack = removed.filter { it.uid in added.moved && it !in extension }
+        val putBack =
+            if (drop) emptyList() else removed.filter { it.uid in added.moved && it !in extension }
         val songs = keptSongs + extension
         val gaps = if (interleave) findGaps(songs, interleaved) else emptyList()
 
@@ -98,7 +100,7 @@ class QueuePlanner(
                 val moved =
                     (gaps.last() + 1..kept.lastIndex)
                         .map { kept[it] }
-                        .filter { queue[it].uid !in interleaved }
+                        .filter { queue[it].uid !in interleaved && queue[it].uid !in added.queued }
                         .shuffled()
                         .take(gaps.size)
                 remove += moved
@@ -128,6 +130,7 @@ class QueuePlanner(
                 extended = added.extended.intersect(present) + extension.map { it.uid },
                 interleaved = interleaved.intersect(present) + between.map { it.uid },
                 moved = added.moved.intersect(interleaved).intersect(present) + nowMoved,
+                queued = added.queued,
             ),
             extendMessage =
                 when {
@@ -148,9 +151,10 @@ class QueuePlanner(
     private fun extend(songs: List<Song>, mode: QueueMode?, now: Boolean): List<Song>? {
         if (mode == null) return null
         if (!now && songs.lastIndex - index > MIN_LEFT) return null
-        // Go by the last song that was not added, so that the added songs do not drift away from
+        // Go by the last song that no mode added, so that the added songs do not drift away from
         // what the user picked.
-        val seed = queue.subList(0, index + 1).lastOrNull { it.uid !in added } ?: queue[index]
+        val seed =
+            queue.subList(0, index + 1).lastOrNull { !added.isAutomatic(it.uid) } ?: queue[index]
         return library.pickSimilar(mode, seed, songs.mapTo(mutableSetOf()) { it.uid }, BATCH)
     }
 

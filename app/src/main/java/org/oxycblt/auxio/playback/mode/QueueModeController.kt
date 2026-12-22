@@ -160,7 +160,7 @@ constructor(
         everyOther.value = enabled
         store.everyOther = enabled
         interleaveDue = enabled
-        cleanDue = !enabled
+        cleanDue = !enabled && store.removeWhenOff
         betweenPicked = enabled
         update()
     }
@@ -204,10 +204,10 @@ constructor(
         if (applying) return
         val instructions = change.instructions
         if (instructions is UpdateInstructions.Add) {
-            // Songs that the user queues are theirs, even if they were added here before.
+            // Songs that the user queues are theirs, even if a mode added them before.
             val end = (instructions.at + instructions.size).coerceAtMost(queue.size)
             val queued = (instructions.at until end).mapTo(mutableSetOf()) { queue[it].uid }
-            changeAdded(added.value.filter { it !in queued })
+            changeAdded(added.value.withQueued(queued))
         }
         if (change.type == QueueChange.Type.SONG) {
             interleaveDue = true
@@ -254,10 +254,12 @@ constructor(
             val library = musicRepository.library ?: return@launch
             val clean = cleanDue
             val restart = restartDue
+            // When only the order changed, songs that were brought forward go back instead.
+            val drop = clean && !everyOther.value
             val planner = QueuePlanner(library.songs, queue, index, added.value)
             val plan =
                 withContext(Dispatchers.Default) {
-                    planner.plan(extendMode, clean, interleave, restart)
+                    planner.plan(extendMode, clean, drop, interleave, restart)
                 }
             interleaveDue = false
             cleanDue = false
