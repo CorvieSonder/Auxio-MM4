@@ -46,6 +46,9 @@ constructor(
     /** Something to tell the user about the modes. */
     val message: Event<QueueModeMessage> = controller.message
 
+    /** Whether [undoClear] can bring the last queue back. */
+    val canUndoClear: StateFlow<Boolean> = controller.canUndoClear
+
     /** The current [RepeatMode]. */
     val repeatMode: RepeatMode
         get() = playbackManager.repeatMode
@@ -80,4 +83,13 @@ constructor(
 
     /** Play random songs between the songs of the queue. */
     fun pickEveryOther() = controller.setEveryOther(true)
+
+    /** Remove every song but the current one from the queue, and turn off modes that add songs. */
+    fun clearQueue() = controller.clearQueue()
+
+    /** Bring back the queue from before [clearQueue]. */
+    fun undoClear() = controller.undoClear()
+
+    /** Drop the queue that is kept for [undoClear]. */
+    fun forgetCleared() = controller.forgetCleared()
 }

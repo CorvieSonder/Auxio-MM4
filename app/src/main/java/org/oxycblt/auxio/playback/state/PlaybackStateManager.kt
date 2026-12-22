@@ -172,6 +172,22 @@ interface PlaybackStateManager {
     fun editUpcoming(remove: Set<Int>, insert: Map<Int, List<Song>>)
 
     /**
+     * Remove every [Song] but the current one from the queue. The current one keeps playing.
+     *
+     * @return The queue as it was before, for [restoreQueue], or null if there was nothing to
+     *   remove.
+     */
+    fun clearQueue(): RawQueue?
+
+    /**
+     * Put the [Song]s that [clearQueue] removed back. The current one keeps playing.
+     *
+     * @param rawQueue The queue returned by [clearQueue]. Ignored if the queue is not just its
+     *   current [Song] anymore.
+     */
+    fun restoreQueue(rawQueue: RawQueue)
+
+    /**
      * Move a [Song] in the queue.
      *
      * @param src The position of the [Song] to move in the queue.
@@ -516,6 +532,28 @@ class PlaybackStateManagerImpl @Inject constructor() : PlaybackStateManager {
         val stateHolder = stateHolder ?: return
         L.d("Editing upcoming songs")
         stateHolder.editUpcoming(remove, insert, StateAck.UpcomingEdited)
+    }
+
+    @Synchronized
+    override fun clearQueue(): RawQueue? {
+        val stateHolder = stateHolder ?: return null
+        val rawQueue = stateMirror.rawQueue
+        if (currentSong == null || rawQueue.heap.size < 2) return null
+        L.d("Clearing queue of ${rawQueue.heap.size} songs")
+        stateHolder.clearQueue()
+        return rawQueue
+    }
+
+    @Synchronized
+    override fun restoreQueue(rawQueue: RawQueue) {
+        val stateHolder = stateHolder ?: return
+        val song = currentSong ?: return
+        if (queue.size != 1 || rawQueue.heap.getOrNull(rawQueue.heapIndex)?.uid != song.uid) {
+            L.w("Queue changed since it was cleared, not restoring it")
+            return
+        }
+        L.d("Restoring queue of ${rawQueue.heap.size} songs")
+        stateHolder.restoreQueue(rawQueue)
     }
 
     private class QueueCommand(override val queue: List<Song>) : PlaybackCommand {

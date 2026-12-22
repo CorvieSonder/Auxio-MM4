@@ -32,6 +32,7 @@ import org.oxycblt.auxio.list.adapter.UpdateInstructions
 import org.oxycblt.auxio.music.MusicRepository
 import org.oxycblt.auxio.playback.state.PlaybackStateManager
 import org.oxycblt.auxio.playback.state.QueueChange
+import org.oxycblt.auxio.playback.state.RawQueue
 import org.oxycblt.auxio.playback.state.RepeatMode
 import org.oxycblt.auxio.util.Event
 import org.oxycblt.auxio.util.MutableEvent
@@ -52,6 +53,9 @@ interface QueueModeController {
 
     /** Something to tell the user about the modes. */
     val message: Event<QueueModeMessage>
+
+    /** Whether [undoClear] can bring the last queue back. */
+    val canUndoClear: StateFlow<Boolean>
 
     /** Whether the player should pause at the end of the current song. */
     val pauseAtSongEnd: Boolean
@@ -80,6 +84,18 @@ interface QueueModeController {
 
     /** Stop playing random songs in between, or toggle shuffle if that is not active. */
     fun toggleShuffle()
+
+    /**
+     * Remove every song but the current one from the queue. Also turns off the modes that add
+     * songs, as they would fill the queue again.
+     */
+    fun clearQueue()
+
+    /** Bring back the queue and the modes from before [clearQueue]. */
+    fun undoClear()
+
+    /** Drop the queue that is kept for [undoClear]. */
+    fun forgetCleared()
 
     /**
      * Called by the player when something new is about to play, but not when the last queue is
@@ -124,6 +140,12 @@ constructor(
     private var betweenPicked = false
     // Whether the queue is being changed by this class.
     private var applying = false
+    // What the last clear removed. Dropped once the queue or the modes change again.
+    private var cleared: ClearedQueue? = null
+        set(value) {
+            field = value
+            canUndoClear.value = value != null
+        }
 
     override val mode: StateFlow<QueueMode?>
         field = MutableStateFlow(store.mode)
@@ -136,6 +158,9 @@ constructor(
 
     override val message: Event<QueueModeMessage>
         field = MutableEvent<QueueModeMessage>()
+
+    override val canUndoClear: StateFlow<Boolean>
+        field = MutableStateFlow(false)
 
     override val pauseAtSongEnd: Boolean
         get() = mode.value == QueueMode.END_AFTER_SONG
@@ -151,6 +176,7 @@ constructor(
 
     override fun setMode(mode: QueueMode?) {
         L.d("Changing queue mode to $mode")
+        forgetCleared()
         if (mode != null && playbackManager.repeatMode != RepeatMode.NONE) {
             playbackManager.repeatMode(RepeatMode.NONE)
         }
@@ -166,6 +192,7 @@ constructor(
 
     override fun setEveryOther(enabled: Boolean) {
         L.d("Changing every-other shuffle to $enabled [removeWhenOff=${store.removeWhenOff}]")
+        forgetCleared()
         job?.cancel()
         everyOther.value = enabled
         store.everyOther = enabled
@@ -196,7 +223,37 @@ constructor(
         }
     }
 
+    override fun clearQueue() {
+        val mode = mode.value
+        val everyOther = everyOther.value
+        val added = added.value
+        job?.cancel()
+        // Changed directly, as the usual way would remove the added songs one by one first.
+        changeModes(mode.takeIf { it == QueueMode.END_AFTER_SONG }, false)
+        restartDue = false
+        val rawQueue = playbackManager.clearQueue()
+        // Set last, as the change to the queue drops what was cleared before.
+        cleared = rawQueue?.let { ClearedQueue(it, mode, everyOther, added) }
+    }
+
+    override fun undoClear() {
+        val cleared = cleared ?: return
+        L.d("Undoing queue clear")
+        // Mark the songs first, so that the queue already shows them as added.
+        changeAdded(cleared.added)
+        playbackManager.restoreQueue(cleared.rawQueue)
+        changeModes(cleared.mode, cleared.everyOther)
+        // The random songs are already back in place.
+        interleaveDue = false
+        forgetCleared()
+    }
+
+    override fun forgetCleared() {
+        cleared = null
+    }
+
     override fun onNewSelection() {
+        forgetCleared()
         job?.cancel()
         if (mode.value != null || everyOther.value) {
             message.put(QueueModeMessage.RESET)
@@ -231,6 +288,7 @@ constructor(
     }
 
     override fun onQueueChanged(queue: List<Song>, index: Int, change: QueueChange) {
+        forgetCleared()
         if (applying) return
         val instructions = change.instructions
         if (instructions is UpdateInstructions.Add) {
@@ -247,6 +305,7 @@ constructor(
     }
 
     override fun onQueueReordered(queue: List<Song>, index: Int, isShuffled: Boolean) {
+        forgetCleared()
         trackQueue(queue)
         update()
     }
@@ -257,6 +316,7 @@ constructor(
         index: Int,
         isShuffled: Boolean,
     ) {
+        forgetCleared()
         trackQueue(queue)
         interleaveDue = true
         update()
@@ -293,6 +353,15 @@ constructor(
             changeAdded(plan.added)
             edit(plan.remove, plan.insert)
         }
+    }
+
+    /** Change the modes without changing the queue. */
+    private fun changeModes(mode: QueueMode?, everyOther: Boolean) {
+        this.mode.value = mode
+        store.mode = mode
+        this.everyOther.value = everyOther
+        store.everyOther = everyOther
+        listener?.onQueueModeChanged()
     }
 
     /** Remove the random songs that are still to come. */
@@ -343,4 +412,12 @@ constructor(
         added.value = new
         store.added = new
     }
+
+    /** The queue and the modes from before the queue was cleared. */
+    private class ClearedQueue(
+        val rawQueue: RawQueue,
+        val mode: QueueMode?,
+        val everyOther: Boolean,
+        val added: AddedSongs,
+    )
 }

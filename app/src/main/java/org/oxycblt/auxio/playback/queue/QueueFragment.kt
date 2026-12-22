@@ -26,10 +26,14 @@ import androidx.fragment.app.viewModels
 import androidx.recyclerview.widget.ItemTouchHelper
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
+import com.google.android.material.snackbar.BaseTransientBottomBar
+import com.google.android.material.snackbar.Snackbar
 import dagger.hilt.android.AndroidEntryPoint
 import kotlin.math.min
+import org.oxycblt.auxio.R
 import org.oxycblt.auxio.databinding.FragmentQueueBinding
 import org.oxycblt.auxio.list.EditClickListListener
+import org.oxycblt.auxio.music.MusicViewModel
 import org.oxycblt.auxio.playback.PlaybackViewModel
 import org.oxycblt.auxio.playback.mode.QueueModeViewModel
 import org.oxycblt.auxio.ui.ViewBindingFragment
@@ -47,8 +51,10 @@ class QueueFragment : ViewBindingFragment<FragmentQueueBinding>(), EditClickList
     private val queueModel: QueueViewModel by viewModels()
     private val playbackModel: PlaybackViewModel by activityViewModels()
     private val queueModeModel: QueueModeViewModel by viewModels()
+    private val musicModel: MusicViewModel by activityViewModels()
     private val queueAdapter = QueueAdapter(this)
     private var touchHelper: ItemTouchHelper? = null
+    private var undoBar: Snackbar? = null
 
     override fun onCreateBinding(inflater: LayoutInflater) = FragmentQueueBinding.inflate(inflater)
 
@@ -56,6 +62,10 @@ class QueueFragment : ViewBindingFragment<FragmentQueueBinding>(), EditClickList
         super.onBindingCreated(binding, savedInstanceState)
 
         // --- UI SETUP ---
+        binding.queueSave.setOnClickListener {
+            musicModel.createPlaylist(songs = queueModel.queue.value)
+        }
+        binding.queueClear.setOnClickListener { queueModeModel.clearQueue() }
         binding.queueRecycler.apply {
             adapter = queueAdapter
             touchHelper =
@@ -85,11 +95,14 @@ class QueueFragment : ViewBindingFragment<FragmentQueueBinding>(), EditClickList
             ::updateQueue,
         )
         collectImmediately(queueModeModel.added, queueAdapter::setAdded)
+        collectImmediately(queueModeModel.canUndoClear, ::updateUndoBar)
     }
 
     override fun onDestroyBinding(binding: FragmentQueueBinding) {
         super.onDestroyBinding(binding)
         touchHelper = null
+        undoBar?.dismiss()
+        undoBar = null
         binding.queueRecycler.adapter = null
         // Avoid possible race conditions that could cause a bad instruction to be consumed
         // during list initialization and crash the app. Could happen if the user is fast enough.
@@ -111,8 +124,30 @@ class QueueFragment : ViewBindingFragment<FragmentQueueBinding>(), EditClickList
                 .findFirstCompletelyVisibleItemPosition() < 1
     }
 
+    private fun updateUndoBar(canUndo: Boolean) {
+        undoBar?.dismiss()
+        undoBar = null
+        if (!canUndo) return
+        undoBar =
+            Snackbar.make(requireBinding().root, R.string.lng_queue_cleared, Snackbar.LENGTH_LONG)
+                .setAction(R.string.lbl_undo) { queueModeModel.undoClear() }
+                .addCallback(
+                    object : BaseTransientBottomBar.BaseCallback<Snackbar>() {
+                        override fun onDismissed(bar: Snackbar, event: Int) {
+                            // Keep the old queue if this view is just being recreated.
+                            if (event == DISMISS_EVENT_TIMEOUT || event == DISMISS_EVENT_SWIPE) {
+                                queueModeModel.forgetCleared()
+                            }
+                        }
+                    },
+                )
+                .also { it.show() }
+    }
+
     private fun updateQueue(queue: List<Song>, index: Int, isPlaying: Boolean) {
         val binding = requireBinding()
+        binding.queueSave.isEnabled = queue.isNotEmpty()
+        binding.queueClear.isEnabled = queue.size > 1
 
         val instructions = queueModel.queueInstructions.consume()
         queueAdapter.update(queue, instructions)
