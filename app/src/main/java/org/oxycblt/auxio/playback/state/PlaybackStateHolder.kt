@@ -114,6 +114,16 @@ interface PlaybackStateHolder {
      */
     fun editUpcoming(remove: Set<Int>, insert: Map<Int, List<Song>>, ack: StateAck.UpcomingEdited)
 
+    /** Remove every song but the current one, which keeps playing. */
+    fun clearQueue()
+
+    /**
+     * Put the songs around the current one back, which keeps playing.
+     *
+     * @param rawQueue The queue as it was before [clearQueue].
+     */
+    fun restoreQueue(rawQueue: RawQueue)
+
     /**
      * Move a song in the queue to a new position.
      *
@@ -200,7 +210,11 @@ sealed interface StateAck {
     /** @see PlaybackStateHolder.remove */
     data class Remove(val index: Int) : StateAck
 
-    /** @see PlaybackStateHolder.shuffled */
+    /**
+     * @see PlaybackStateHolder.shuffled
+     * @see PlaybackStateHolder.clearQueue
+     * @see PlaybackStateHolder.restoreQueue
+     */
     data object QueueReordered : StateAck
 
     /**

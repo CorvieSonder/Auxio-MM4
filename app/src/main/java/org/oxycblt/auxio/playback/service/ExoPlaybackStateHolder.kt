@@ -390,6 +390,26 @@ class ExoPlaybackStateHolder(
         deferSave()
     }
 
+    override fun clearQueue() {
+        // The current song is not touched, so it plays on without a gap.
+        val current = player.currentMediaItemIndex
+        player.removeMediaItems(current + 1, player.mediaItemCount)
+        player.removeMediaItems(0, current)
+        playbackManager.ack(this, StateAck.QueueReordered)
+        deferSave()
+    }
+
+    override fun restoreQueue(rawQueue: RawQueue) {
+        val items = rawQueue.heap.map { it.buildMediaItem(parent) }
+        player.addMediaItems(items.subList(rawQueue.heapIndex + 1, items.size))
+        player.addMediaItems(0, items.subList(0, rawQueue.heapIndex))
+        if (rawQueue.isShuffled) {
+            player.setShuffleOrder(BetterShuffleOrder(rawQueue.shuffledMapping.toIntArray()))
+        }
+        playbackManager.ack(this, StateAck.QueueReordered)
+        deferSave()
+    }
+
     override fun move(from: Int, to: Int, ack: StateAck.Move) {
         val indices = player.unscrambleQueueIndices()
         if (indices.isEmpty()) {
