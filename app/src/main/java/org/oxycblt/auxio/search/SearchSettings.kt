@@ -34,7 +34,7 @@ import org.oxycblt.auxio.settings.Settings
 interface SearchSettings : Settings<Nothing> {
     /** The type of Music the search view should filter to. */
     var filters: Set<MusicType>
-    /** Whether tapping a song found by picked tags queues every song found. */
+    /** Whether tapping a song in the results queues every song found. */
     val playTagResults: Boolean
 }
 

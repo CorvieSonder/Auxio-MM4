@@ -262,8 +262,8 @@
     <string name="set_behavior">Behavior</string>
     <string name="set_play_in_list_with">When playing from the library</string>
     <string name="set_play_in_parent_with">When playing from item details</string>
-    <string name="set_play_tag_results">Play all genre or mood search results</string>
-    <string name="set_play_tag_results_desc">When tapping a song found by picked genres or moods, queue every song found</string>
+    <string name="set_play_tag_results">Play all search results</string>
+    <string name="set_play_tag_results_desc">When tapping a song in the search results, queue every song found</string>
     <string name="set_play_song_none">Play from shown item</string>
     <string name="set_play_song_from_all">Play from all songs</string>
     <string name="set_play_song_from_album">Play from album</string>

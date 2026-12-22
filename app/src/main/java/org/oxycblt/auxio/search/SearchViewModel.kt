@@ -318,7 +318,7 @@ constructor(
     /** The songs to queue when a song in the results is tapped, null to use [playWith]. */
     val songsToQueue: List<Song>?
         get() =
-            if (tagFilter.value.isActive && searchSettings.playTagResults) {
+            if (searchSettings.playTagResults) {
                 searchResults.value.filterIsInstance<Song>()
             } else {
                 null
