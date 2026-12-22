@@ -50,7 +50,6 @@ fun QueueModeViewModel.openShuffleMenu(anchor: View) {
         listOf(
             Choice(R.string.lbl_shuffle_off, !between && !isShuffled) { pickShuffle(false) },
             Choice(R.string.lbl_shuffle, !between && isShuffled) { pickShuffle(true) },
-            Choice(R.string.lbl_shuffle_shortcut_long, false) { shuffleAll() },
             Choice(R.string.lbl_every_other_shuffle, between) { pickEveryOther() },
         ),
     )

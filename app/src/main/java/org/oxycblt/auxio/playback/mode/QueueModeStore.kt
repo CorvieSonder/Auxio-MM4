@@ -63,7 +63,6 @@ class QueueModeStore @Inject constructor(@ApplicationContext private val context
             AddedSongs(
                 extended = readUids(R.string.set_key_queue_extended),
                 interleaved = readUids(R.string.set_key_queue_interleaved),
-                moved = readUids(R.string.set_key_queue_moved),
                 queued = readUids(R.string.set_key_queue_queued),
             )
         set(value) = preferences.edit {
@@ -74,10 +73,6 @@ class QueueModeStore @Inject constructor(@ApplicationContext private val context
             putStringSet(
                 context.getString(R.string.set_key_queue_interleaved),
                 value.interleaved.mapTo(mutableSetOf()) { it.toString() },
-            )
-            putStringSet(
-                context.getString(R.string.set_key_queue_moved),
-                value.moved.mapTo(mutableSetOf()) { it.toString() },
             )
             putStringSet(
                 context.getString(R.string.set_key_queue_queued),
@@ -98,14 +93,11 @@ class QueueModeStore @Inject constructor(@ApplicationContext private val context
  *
  * @param extended The songs added to the end of the queue.
  * @param interleaved The random songs added between the songs of the queue.
- * @param moved The songs of [interleaved] that were already in the queue and only brought forward,
- *   so they must not be lost when the random songs are removed.
  * @param queued The songs that the user added. The modes never remove or move them.
  */
 data class AddedSongs(
     val extended: Set<Music.UID> = emptySet(),
     val interleaved: Set<Music.UID> = emptySet(),
-    val moved: Set<Music.UID> = emptySet(),
     val queued: Set<Music.UID> = emptySet(),
 ) {
     /** Whether the given song was added to the queue. */
@@ -122,7 +114,6 @@ data class AddedSongs(
         AddedSongs(
             extended.filterTo(mutableSetOf(), predicate),
             interleaved.filterTo(mutableSetOf(), predicate),
-            moved.filterTo(mutableSetOf(), predicate),
             queued.filterTo(mutableSetOf(), predicate),
         )
 

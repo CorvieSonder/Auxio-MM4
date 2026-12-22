@@ -26,6 +26,7 @@ import android.media.AudioManager
 import androidx.core.content.ContextCompat
 import javax.inject.Inject
 import org.oxycblt.auxio.playback.PlaybackSettings
+import org.oxycblt.auxio.playback.mode.QueueModeController
 import org.oxycblt.auxio.playback.state.PlaybackStateManager
 import org.oxycblt.auxio.widgets.WidgetComponent
 import org.oxycblt.auxio.widgets.WidgetProvider
@@ -40,6 +41,7 @@ private constructor(
     private val context: Context,
     private val playbackManager: PlaybackStateManager,
     private val playbackSettings: PlaybackSettings,
+    private val queueModeController: QueueModeController,
     private val widgetComponent: WidgetComponent,
     private val onExitRequested: () -> Unit,
 ) : BroadcastReceiver() {
@@ -50,6 +52,7 @@ private constructor(
     constructor(
         private val playbackManager: PlaybackStateManager,
         private val playbackSettings: PlaybackSettings,
+        private val queueModeController: QueueModeController,
     ) {
         fun create(
             context: Context,
@@ -60,6 +63,7 @@ private constructor(
                 context,
                 playbackManager,
                 playbackSettings,
+                queueModeController,
                 widgetComponent,
                 onExitRequested,
             )
@@ -115,7 +119,7 @@ private constructor(
             }
             PlaybackActions.ACTION_INVERT_SHUFFLE -> {
                 L.d("Received shuffle event")
-                playbackManager.shuffled(!playbackManager.isShuffled)
+                queueModeController.toggleShuffle()
             }
             PlaybackActions.ACTION_SKIP_PREV -> {
                 L.d("Received skip previous event")

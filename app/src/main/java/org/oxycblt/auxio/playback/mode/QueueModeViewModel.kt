@@ -22,7 +22,6 @@ import androidx.lifecycle.ViewModel
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
 import kotlinx.coroutines.flow.StateFlow
-import org.oxycblt.auxio.playback.state.DeferredPlayback
 import org.oxycblt.auxio.playback.state.PlaybackStateManager
 import org.oxycblt.auxio.playback.state.RepeatMode
 import org.oxycblt.auxio.util.Event
@@ -74,26 +73,10 @@ constructor(
         get() = playbackManager.isShuffled
 
     /** Stop playing random songs in between, or toggle shuffle if that is not active. */
-    fun toggleShuffle() {
-        if (everyOther.value) {
-            controller.setEveryOther(false)
-        } else {
-            playbackManager.shuffled(!playbackManager.isShuffled)
-        }
-    }
+    fun toggleShuffle() = controller.toggleShuffle()
 
     /** Turn shuffle on or off, and stop playing random songs in between. */
-    fun pickShuffle(shuffled: Boolean) {
-        if (everyOther.value) {
-            controller.setEveryOther(false)
-        }
-        if (playbackManager.isShuffled != shuffled) {
-            playbackManager.shuffled(shuffled)
-        }
-    }
-
-    /** Play all songs in the library, shuffled. */
-    fun shuffleAll() = playbackManager.playDeferred(DeferredPlayback.ShuffleAll)
+    fun pickShuffle(shuffled: Boolean) = controller.setShuffled(shuffled)
 
     /** Play random songs between the songs of the queue. */
     fun pickEveryOther() = controller.setEveryOther(true)
