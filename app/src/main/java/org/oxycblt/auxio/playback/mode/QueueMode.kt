@@ -23,6 +23,24 @@ import androidx.annotation.StringRes
 import org.oxycblt.auxio.R
 
 /**
+ * Something the user should know about a [QueueMode].
+ *
+ * @param text The message to show.
+ */
+enum class QueueModeMessage(@StringRes val text: Int) {
+    /** There are no songs left to extend the queue with. */
+    LIBRARY_QUEUED(R.string.err_library_queued),
+    /** There are no songs left to play between the songs of the queue. */
+    NOTHING_BETWEEN(R.string.err_nothing_between),
+    /** There are no more songs that share a genre. */
+    NO_SAME_GENRE(R.string.err_no_same_genre),
+    /** There are no more songs that share an artist. */
+    NO_SAME_ARTIST(R.string.err_no_same_artist),
+    /** The modes were turned off as something new was played. */
+    RESET(R.string.msg_queue_mode_reset),
+}
+
+/**
  * What happens as the queue plays, beyond repeating. Only one can be active at a time, and none can
  * be active while repeating.
  *

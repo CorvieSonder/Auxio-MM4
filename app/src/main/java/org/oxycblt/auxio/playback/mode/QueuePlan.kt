@@ -28,11 +28,15 @@ import org.oxycblt.musikr.Song
  * @param insert The songs to insert, by the position that they go before. Positions are those after
  *   [remove] was applied, and the size of the queue adds to the end.
  * @param added The songs that are marked as added once the change is made.
+ * @param extendMessage What went wrong when extending the queue, if anything.
+ * @param betweenMessage What went wrong when adding random songs in between, if anything.
  */
 data class QueuePlan(
     val remove: Set<Int>,
     val insert: Map<Int, List<Song>>,
     val added: AddedSongs,
+    val extendMessage: QueueModeMessage?,
+    val betweenMessage: QueueModeMessage?,
 ) {
     /** Whether there is nothing to change. */
     fun isEmpty() = remove.isEmpty() && insert.isEmpty()
@@ -58,8 +62,15 @@ class QueuePlanner(
      * @param mode The [QueueMode] to extend the queue for, if any.
      * @param clean Whether to remove the random songs that are still to come.
      * @param interleave Whether to add random songs between the next songs.
+     * @param restart Whether [mode] was just picked. Removes the songs that the last one added and
+     *   extends the queue right away, no matter how many songs are left.
      */
-    fun plan(mode: QueueMode?, clean: Boolean, interleave: Boolean): QueuePlan {
+    fun plan(
+        mode: QueueMode?,
+        clean: Boolean,
+        interleave: Boolean,
+        restart: Boolean,
+    ): QueuePlan {
         val queued = queue.mapTo(mutableSetOf()) { it.uid }
         val isFull = library.all { it.uid in queued }
         val remove = mutableSetOf<Int>()
@@ -67,10 +78,14 @@ class QueuePlanner(
             (index + 1..queue.lastIndex).filterTo(remove) { queue[it].uid in added.interleaved }
         }
         val removed = remove.map { queue[it] }
+        if (restart) {
+            (index + 1..queue.lastIndex).filterTo(remove) { queue[it].uid in added.extended }
+        }
         val interleaved = added.interleaved - removed.mapTo(mutableSetOf()) { it.uid }
         val kept = queue.indices.filter { it !in remove }
         val keptSongs = kept.map { queue[it] }
-        val extension = extend(keptSongs, mode)
+        val picked = extend(keptSongs, mode, restart)
+        val extension = picked.orEmpty()
         // If every song is in the queue, then the random songs were brought forward from further
         // back, so put them back at the end rather than losing them.
         val putBack = if (isFull) removed.filter { it !in extension } else emptyList()
@@ -111,11 +126,25 @@ class QueuePlanner(
                 extended = added.extended.intersect(present) + extension.map { it.uid },
                 interleaved = interleaved.intersect(present) + between.map { it.uid },
             ),
+            extendMessage =
+                when {
+                    picked == null || picked.isNotEmpty() -> null
+                    isFull -> QueueModeMessage.LIBRARY_QUEUED
+                    mode == QueueMode.EXTEND_BY_GENRE -> QueueModeMessage.NO_SAME_GENRE
+                    mode == QueueMode.EXTEND_BY_ARTIST -> QueueModeMessage.NO_SAME_ARTIST
+                    else -> QueueModeMessage.LIBRARY_QUEUED
+                },
+            betweenMessage =
+                QueueModeMessage.NOTHING_BETWEEN.takeIf {
+                    gaps.isNotEmpty() && between.isEmpty()
+                },
         )
     }
 
-    private fun extend(songs: List<Song>, mode: QueueMode?): List<Song> {
-        if (mode == null || songs.lastIndex - index > MIN_LEFT) return emptyList()
+    /** Pick songs to extend the queue with. Returns null if it does not have to be extended yet. */
+    private fun extend(songs: List<Song>, mode: QueueMode?, now: Boolean): List<Song>? {
+        if (mode == null) return null
+        if (!now && songs.lastIndex - index > MIN_LEFT) return null
         // Go by the last song that was not added, so that the added songs do not drift away from
         // what the user picked.
         val seed = queue.subList(0, index + 1).lastOrNull { it.uid !in added } ?: queue[index]

@@ -28,6 +28,7 @@ import org.oxycblt.auxio.databinding.FragmentPlaybackBarBinding
 import org.oxycblt.auxio.detail.DetailViewModel
 import org.oxycblt.auxio.music.resolve
 import org.oxycblt.auxio.music.resolveNames
+import org.oxycblt.auxio.playback.mode.QueueModeMessage
 import org.oxycblt.auxio.playback.mode.QueueModeViewModel
 import org.oxycblt.auxio.playback.mode.openRepeatMenu
 import org.oxycblt.auxio.playback.mode.openShuffleMenu
@@ -36,6 +37,7 @@ import org.oxycblt.auxio.playback.mode.showShuffle
 import org.oxycblt.auxio.playback.state.RepeatMode
 import org.oxycblt.auxio.ui.ViewBindingFragment
 import org.oxycblt.auxio.util.collectImmediately
+import org.oxycblt.auxio.util.showToast
 import org.oxycblt.musikr.Song
 import timber.log.Timber as L
 
@@ -85,6 +87,7 @@ class PlaybackBarFragment : ViewBindingFragment<FragmentPlaybackBarBinding>() {
             playbackModel.isShuffled,
             ::updateBarAction,
         )
+        collectImmediately(queueModeModel.message.flow, ::handleQueueModeMessage)
         collectImmediately(queueModeModel.mode, queueModeModel.everyOther) { _, _ ->
             updateBarAction(
                 playbackModel.currentBarAction.value,
@@ -122,6 +125,12 @@ class PlaybackBarFragment : ViewBindingFragment<FragmentPlaybackBarBinding>() {
 
     private fun updatePosition(positionDs: Long) {
         requireBinding().playbackProgressBar.progress = positionDs.toInt()
+    }
+
+    private fun handleQueueModeMessage(message: QueueModeMessage?) {
+        if (message == null) return
+        requireContext().showToast(message.text)
+        queueModeModel.message.consume()
     }
 
     private fun updateBarAction(
