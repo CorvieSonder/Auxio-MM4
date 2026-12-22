@@ -5,7 +5,10 @@ Auxio-MM4's own changes. For upstream Auxio's history, see [Auxio's changelog](h
 ## 4.1.5-mm4.4
 
 - **Queue modes:** extend the queue automatically by genre/artist/randomly, play a random library song in between each song, or stop playing after the current song (long-press repeat or shuffle to see these). More coming in future. Inspired by [Symfonium](https://symfonium.app/) features, with no code taken & no names used.
-- Queue modes are saved on app restart, but turn off when going to another song selection. They also give descriptive errors in places where they wouldn't work (e.g. no more songs of that genre).
+- Queue modes are saved on app restart, but turn off when going to another song selection. They also give descriptive errors in places where they wouldn't work (e.g. no genres on a song).
+- Songs added by a queue mode or by you (play next, add to queue) are marked "Added" in the queue.
+- **New toggle in settings:** Remove random songs when turned off (for "Random song in between", on by default)
+- Backups now include the queue & its modes. Restoring one replaces the current queue; older backups leave it alone.
 - **Search by genre or mood:** pick several & find songs that have all of them (AND) or any of them (OR).
 - **New toggle in settings:** When searching, either play just that song or all songs in search results
 - **Faster app startup** (baseline profile, based on [Gramophone](https://github.com/FoedusProgramme/Gramophone)'s module).
