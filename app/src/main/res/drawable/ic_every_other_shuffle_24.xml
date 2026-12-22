@@ -4,10 +4,16 @@
     android:viewportWidth="960"
     android:viewportHeight="960"
     android:tint="?attr/colorPrimary">
+  <group
+      android:scaleX="0.78"
+      android:scaleY="0.78"
+      android:translateX="-24"
+      android:translateY="-24">
+    <path
+        android:fillColor="@android:color/white"
+        android:pathData="M556,846L556,731L648,731L534,617L616,537L730,648L730,558L846,558L846,846L556,846ZM194,845L114,764L648,230L556,230L556,114L846,114L846,403L730,403L730,311L194,845ZM349,429L114,195L194,114L431,348L349,429Z"/>
+  </group>
   <path
       android:fillColor="@android:color/white"
-      android:pathData="M556,846L556,731L648,731L534,617L616,537L730,648L730,558L846,558L846,846L556,846ZM194,845L114,764L648,230L556,230L556,114L846,114L846,403L730,403L730,311L194,845ZM349,429L114,195L194,114L431,348L349,429Z"/>
-  <path
-      android:fillColor="@android:color/white"
-      android:pathData="M788,416A64,64 0 1 1 788,544A64,64 0 1 1 788,416Z"/>
+      android:pathData="M790,660A130,130 0 1 1 790,920A130,130 0 1 1 790,660Z"/>
 </vector>

@@ -105,6 +105,16 @@ interface PlaybackStateHolder {
     fun addToQueue(songs: List<Song>, ack: StateAck.AddToQueue)
 
     /**
+     * Change the songs after the current one.
+     *
+     * @param remove The queue positions of the songs to remove.
+     * @param insert The songs to insert, by the queue position that they go before. Positions are
+     *   those after the songs were removed, and the size of the queue adds to the end.
+     * @param ack The [StateAck] to return to [PlaybackStateManager].
+     */
+    fun editUpcoming(remove: Set<Int>, insert: Map<Int, List<Song>>, ack: StateAck.UpcomingEdited)
+
+    /**
      * Move a song in the queue to a new position.
      *
      * @param from The index of the song to move.
@@ -180,6 +190,9 @@ sealed interface StateAck {
 
     /** @see PlaybackStateHolder.addToQueue */
     data class AddToQueue(val at: Int, val size: Int) : StateAck
+
+    /** @see PlaybackStateHolder.editUpcoming */
+    data object UpcomingEdited : StateAck
 
     /** @see PlaybackStateHolder.move */
     data class Move(val from: Int, val to: Int) : StateAck

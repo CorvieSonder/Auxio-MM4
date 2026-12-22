@@ -164,7 +164,7 @@ class PlaybackBarFragment : ViewBindingFragment<FragmentPlaybackBarBinding>() {
                 binding.playbackSecondaryAction.apply {
                     if (tag != actionMode) {
                         contentDescription = getString(R.string.desc_shuffle)
-                        setOnClickListener { playbackModel.toggleShuffled() }
+                        setOnClickListener { queueModeModel.toggleShuffle() }
                         setOnLongClickListener {
                             queueModeModel.openShuffleMenu(it)
                             true

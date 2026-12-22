@@ -54,7 +54,6 @@
     <string name="set_key_every_other_shuffle" translatable="false">auxio_every_other_shuffle</string>
     <string name="set_key_queue_extended" translatable="false">auxio_queue_extended</string>
     <string name="set_key_queue_interleaved" translatable="false">auxio_queue_interleaved</string>
-    <string name="set_key_queue_id" translatable="false">auxio_queue_id</string>
 
     <string name="set_key_task_exit" translatable="false">auxio_task_exit</string>
 

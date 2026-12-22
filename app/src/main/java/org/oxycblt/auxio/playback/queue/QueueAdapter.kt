@@ -22,6 +22,8 @@ import android.annotation.SuppressLint
 import android.graphics.drawable.Drawable
 import android.graphics.drawable.LayerDrawable
 import android.view.ViewGroup
+import androidx.core.text.buildSpannedString
+import androidx.core.text.italic
 import androidx.core.view.isInvisible
 import androidx.recyclerview.widget.RecyclerView
 import com.google.android.material.R as MR
@@ -204,7 +206,15 @@ class QueueSongViewHolder private constructor(private val binding: ItemEditableS
     fun updateInfo(song: Song, isAdded: Boolean) {
         val artists = song.artists.resolveNames(binding.context)
         binding.songInfo.text =
-            if (isAdded) binding.context.getString(R.string.fmt_queue_added, artists) else artists
+            if (isAdded) {
+                buildSpannedString {
+                    italic { append(binding.context.getString(R.string.lbl_queue_added)) }
+                    append(" • ")
+                    append(artists)
+                }
+            } else {
+                artists
+            }
     }
 
     override fun updatePlayingIndicator(isActive: Boolean, isPlaying: Boolean) {
