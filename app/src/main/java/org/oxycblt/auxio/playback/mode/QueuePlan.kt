@@ -60,39 +60,27 @@ class QueuePlanner(
      * Plan a change.
      *
      * @param mode The [QueueMode] to extend the queue for, if any.
-     * @param clean Whether to remove the random songs that are still to come.
-     * @param drop Whether [clean] also removes songs that were only brought forward from further
-     *   back, instead of putting them back at the end.
      * @param interleave Whether to add random songs between the next songs.
      * @param restart Whether [mode] was just picked. Removes the songs that the last one added and
      *   extends the queue right away, no matter how many songs are left.
      */
     fun plan(
         mode: QueueMode?,
-        clean: Boolean,
-        drop: Boolean,
         interleave: Boolean,
         restart: Boolean,
     ): QueuePlan {
         val queued = queue.mapTo(mutableSetOf()) { it.uid }
         val isFull = library.all { it.uid in queued }
         val remove = mutableSetOf<Int>()
-        if (clean) {
-            (index + 1..queue.lastIndex).filterTo(remove) { queue[it].uid in added.interleaved }
-        }
-        val removed = remove.map { queue[it] }
         if (restart) {
             (index + 1..queue.lastIndex).filterTo(remove) { queue[it].uid in added.extended }
         }
-        val interleaved = added.interleaved - removed.mapTo(mutableSetOf()) { it.uid }
         val kept = queue.indices.filter { it !in remove }
         val keptSongs = kept.map { queue[it] }
         val picked = extend(keptSongs, mode, restart)
         val extension = picked.orEmpty()
-        val putBack =
-            if (drop) emptyList() else removed.filter { it.uid in added.moved && it !in extension }
         val songs = keptSongs + extension
-        val gaps = if (interleave) findGaps(songs, interleaved) else emptyList()
+        val gaps = if (interleave) findGaps(songs, added.interleaved) else emptyList()
 
         val bringForward = isFull && gaps.isNotEmpty()
         val between =
@@ -100,7 +88,9 @@ class QueuePlanner(
                 val moved =
                     (gaps.last() + 1..kept.lastIndex)
                         .map { kept[it] }
-                        .filter { queue[it].uid !in interleaved && queue[it].uid !in added.queued }
+                        .filter {
+                            queue[it].uid !in added.interleaved && queue[it].uid !in added.queued
+                        }
                         .shuffled()
                         .take(gaps.size)
                 remove += moved
@@ -119,17 +109,14 @@ class QueuePlanner(
             if (i >= kept.size) insertAt(i, songs[i])
             betweenAfter[i]?.let { insertAt(i + 1, it) }
         }
-        putBack.forEach { insertAt(end, it) }
 
         val present = songs.mapTo(mutableSetOf()) { it.uid }
-        val nowMoved = if (bringForward) between.map { it.uid } else emptyList()
         return QueuePlan(
             remove,
             insert,
             AddedSongs(
                 extended = added.extended.intersect(present) + extension.map { it.uid },
-                interleaved = interleaved.intersect(present) + between.map { it.uid },
-                moved = added.moved.intersect(interleaved).intersect(present) + nowMoved,
+                interleaved = added.interleaved.intersect(present) + between.map { it.uid },
                 queued = added.queued,
             ),
             extendMessage =

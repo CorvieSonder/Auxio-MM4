@@ -71,6 +71,17 @@ interface QueueModeController {
     fun setEveryOther(enabled: Boolean)
 
     /**
+     * Turn shuffle on or off. Stops playing random songs in between, as only one of them can be
+     * active.
+     *
+     * @param shuffled Whether to shuffle the queue.
+     */
+    fun setShuffled(shuffled: Boolean)
+
+    /** Stop playing random songs in between, or toggle shuffle if that is not active. */
+    fun toggleShuffle()
+
+    /**
      * Called by the player when something new is about to play, but not when the last queue is
      * restored. Turns everything off, as the modes are meant for the queue they were picked in.
      */
@@ -107,8 +118,6 @@ constructor(
     // Whether random songs may be missing between the next songs. Not set when the user edits the
     // queue, as they could not remove or replace the random songs otherwise.
     private var interleaveDue = false
-    // Whether the random songs that are still to come have to be removed.
-    private var cleanDue = false
     // Whether the mode changed, so that the songs it added have to be replaced.
     private var restartDue = false
     // Whether the user just asked for random songs in between, and should know if there are none.
@@ -156,13 +165,35 @@ constructor(
     }
 
     override fun setEveryOther(enabled: Boolean) {
-        L.d("Changing every-other shuffle to $enabled")
+        L.d("Changing every-other shuffle to $enabled [removeWhenOff=${store.removeWhenOff}]")
+        job?.cancel()
         everyOther.value = enabled
         store.everyOther = enabled
         interleaveDue = enabled
-        cleanDue = !enabled && store.removeWhenOff
         betweenPicked = enabled
+        if (!enabled && store.removeWhenOff) {
+            removeBetween()
+        }
         update()
+    }
+
+    override fun setShuffled(shuffled: Boolean) {
+        // The random songs have to be gone before the queue is reordered, as some of them could end
+        // up before the current song otherwise.
+        if (everyOther.value) {
+            setEveryOther(false)
+        }
+        if (playbackManager.isShuffled != shuffled) {
+            playbackManager.shuffled(shuffled)
+        }
+    }
+
+    override fun toggleShuffle() {
+        if (everyOther.value) {
+            setEveryOther(false)
+        } else {
+            playbackManager.shuffled(!playbackManager.isShuffled)
+        }
     }
 
     override fun onNewSelection() {
@@ -174,7 +205,6 @@ constructor(
         store.mode = null
         everyOther.value = false
         store.everyOther = false
-        cleanDue = false
         restartDue = false
         changeAdded(AddedSongs())
         listener?.onQueueModeChanged()
@@ -217,10 +247,6 @@ constructor(
     }
 
     override fun onQueueReordered(queue: List<Song>, index: Int, isShuffled: Boolean) {
-        // The random songs are not in between anymore, so start over.
-        interleaveDue = true
-        // Songs may also still have to be removed from when this was turned off right before.
-        cleanDue = cleanDue || everyOther.value
         trackQueue(queue)
         update()
     }
@@ -246,33 +272,46 @@ constructor(
         if (index !in queue.indices) return
         val extendMode = mode.value?.takeIf { it != QueueMode.END_AFTER_SONG }
         val interleave = everyOther.value && interleaveDue
-        if (extendMode == null && !interleave && !cleanDue && !restartDue) return
+        if (extendMode == null && !interleave && !restartDue) return
 
         // Any change to the queue or the modes cancels this job, so the plan cannot be outdated by
         // the time that it is applied.
         job = scope.launch {
             val library = musicRepository.library ?: return@launch
-            val clean = cleanDue
             val restart = restartDue
-            // When only the order changed, songs that were brought forward go back instead.
-            val drop = clean && !everyOther.value
             val planner = QueuePlanner(library.songs, queue, index, added.value)
             val plan =
                 withContext(Dispatchers.Default) {
-                    planner.plan(extendMode, clean, drop, interleave, restart)
+                    planner.plan(extendMode, interleave, restart)
                 }
             interleaveDue = false
-            cleanDue = false
             restartDue = false
             report(plan)
             if (plan.isEmpty()) return@launch
             L.d("Changing queue [removed=${plan.remove.size} inserted=${plan.insert.size}]")
             // Mark the songs first, so that the queue already shows them as added.
             changeAdded(plan.added)
-            applying = true
-            playbackManager.editUpcoming(plan.remove, plan.insert)
-            applying = false
+            edit(plan.remove, plan.insert)
         }
+    }
+
+    /** Remove the random songs that are still to come. */
+    private fun removeBetween() {
+        val queue = playbackManager.queue
+        val upcoming = playbackManager.index + 1..queue.lastIndex
+        val remove = upcoming.filterTo(mutableSetOf()) { queue[it].uid in added.value.interleaved }
+        if (remove.isEmpty()) return
+        L.d("Removing random songs [removed=${remove.size}]")
+        val removed = remove.mapTo(mutableSetOf()) { queue[it].uid }
+        changeAdded(added.value.filter { it !in removed })
+        edit(remove, emptyMap())
+    }
+
+    /** Change the queue without handling it as a change by the user. */
+    private fun edit(remove: Set<Int>, insert: Map<Int, List<Song>>) {
+        applying = true
+        playbackManager.editUpcoming(remove, insert)
+        applying = false
     }
 
     /** Tell the user if a mode has no songs left to add, and turn it off. */
