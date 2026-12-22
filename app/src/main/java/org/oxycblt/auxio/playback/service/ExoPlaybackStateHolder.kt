@@ -60,6 +60,7 @@ import org.oxycblt.auxio.playback.gapless.SilenceTrimmingAudioProcessor
 import org.oxycblt.auxio.playback.gapless.SilenceTrimmingAudioSink
 import org.oxycblt.auxio.playback.gapless.TrueGaplessProcessorChain
 import org.oxycblt.auxio.playback.gapless.TrueGaplessSettings
+import org.oxycblt.auxio.playback.mode.QueueModeController
 import org.oxycblt.auxio.playback.persist.PersistenceRepository
 import org.oxycblt.auxio.playback.replaygain.ReplayGainAudioProcessor
 import org.oxycblt.auxio.playback.resume.ResumeController
@@ -96,13 +97,15 @@ class ExoPlaybackStateHolder(
     private val listenedRepository: ListenedRepository,
     resumeRepository: ResumeRepository,
     resumeSettings: ResumeSettings,
+    private val queueModes: QueueModeController,
 ) :
     PlaybackStateHolder,
     Player.Listener,
     MusicRepository.UpdateListener,
     PlaybackSettings.Listener,
     ImageSettings.Listener,
-    SleepTimer.Listener {
+    SleepTimer.Listener,
+    QueueModeController.Listener {
     private val saveJob = Job()
     private val saveScope = CoroutineScope(Dispatchers.IO + saveJob)
     private val restoreScope = CoroutineScope(Dispatchers.IO + saveJob)
@@ -133,12 +136,14 @@ class ExoPlaybackStateHolder(
         sleepTimer.setListener(this)
         crossfade.onSongFinished = listenedRepository::recordListened
         resume.attach()
+        queueModes.setListener(this)
     }
 
     fun release() {
         saveJob.cancel()
         sleepTimer.setListener(null)
         resume.release()
+        queueModes.setListener(null)
         playbackManager.unregisterStateHolder(this)
         musicRepository.removeUpdateListener(this)
         player.removeListener(this)
@@ -524,6 +529,10 @@ class ExoPlaybackStateHolder(
             crossfade.cancel()
         }
 
+        if (reason == Player.PLAY_WHEN_READY_CHANGE_REASON_END_OF_MEDIA_ITEM) {
+            queueModes.onPausedAtSongEnd()
+        }
+
         if (player.playWhenReady) {
             // Mark that we have started playing so that the notification can now be posted.
             L.d("Player has started playing")
@@ -675,7 +684,8 @@ class ExoPlaybackStateHolder(
     private fun updatePauseOnRepeat() {
         player.pauseAtEndOfMediaItems =
             (player.repeatMode == Player.REPEAT_MODE_ONE && playbackSettings.pauseOnRepeat) ||
-                sleepTimer.pauseAtSongEnd
+                sleepTimer.pauseAtSongEnd ||
+                queueModes.pauseAtSongEnd
     }
 
     // --- SLEEPTIMER OVERRIDES ---
@@ -689,6 +699,12 @@ class ExoPlaybackStateHolder(
         player.seekToNextMediaItem()
         playbackManager.ack(this, StateAck.IndexMoved)
         deferSave()
+    }
+
+    // --- QUEUEMODECONTROLLER OVERRIDES ---
+
+    override fun onQueueModeChanged() {
+        updatePauseOnRepeat()
     }
 
     private fun save(cb: () -> Unit) {
@@ -789,6 +805,7 @@ class ExoPlaybackStateHolder(
         private val trueGaplessSettings: TrueGaplessSettings,
         private val resumeRepository: ResumeRepository,
         private val resumeSettings: ResumeSettings,
+        private val queueModes: QueueModeController,
     ) {
         fun create(): ExoPlaybackStateHolder {
             // One sink for both renderers, so the processors are never shared between sinks.
@@ -849,6 +866,7 @@ class ExoPlaybackStateHolder(
                 listenedRepository,
                 resumeRepository,
                 resumeSettings,
+                queueModes,
             )
         }
     }

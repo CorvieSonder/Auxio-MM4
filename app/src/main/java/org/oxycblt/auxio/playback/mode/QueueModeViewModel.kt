@@ -1,0 +1,69 @@
+/*
+ * Copyright (c) 2026 Auxio Project
+ * QueueModeViewModel.kt is part of Auxio.
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program.  If not, see <https://www.gnu.org/licenses/>.
+ */
+ 
+package org.oxycblt.auxio.playback.mode
+
+import androidx.lifecycle.ViewModel
+import dagger.hilt.android.lifecycle.HiltViewModel
+import javax.inject.Inject
+import kotlinx.coroutines.flow.StateFlow
+import org.oxycblt.auxio.playback.state.PlaybackStateManager
+import org.oxycblt.auxio.playback.state.RepeatMode
+
+/** A [ViewModel] that shows and changes the [QueueMode]. */
+@HiltViewModel
+class QueueModeViewModel
+@Inject
+constructor(
+    private val controller: QueueModeController,
+    private val playbackManager: PlaybackStateManager,
+) : ViewModel() {
+    /** The active [QueueMode], or null if there is none. */
+    val mode: StateFlow<QueueMode?> = controller.mode
+
+    /** Whether a random song is played between the songs of the queue. */
+    val everyOther: StateFlow<Boolean> = controller.everyOther
+
+    /** The songs that were added to the current queue. */
+    val added: StateFlow<AddedSongs> = controller.added
+
+    /** The current [RepeatMode]. */
+    val repeatMode: RepeatMode
+        get() = playbackManager.repeatMode
+
+    /** Turn the active [QueueMode] off, or go to the next [RepeatMode] if there is none. */
+    fun toggleRepeat() {
+        if (mode.value != null) {
+            controller.setMode(null)
+        } else {
+            playbackManager.repeatMode(playbackManager.repeatMode.increment())
+        }
+    }
+
+    /** Activate a [QueueMode]. */
+    fun pick(mode: QueueMode) = controller.setMode(mode)
+
+    /** Change the [RepeatMode], turning the active [QueueMode] off. */
+    fun pick(repeatMode: RepeatMode) {
+        controller.setMode(null)
+        playbackManager.repeatMode(repeatMode)
+    }
+
+    /** Turn playing a random song between the songs of the queue on or off. */
+    fun toggleEveryOther() = controller.setEveryOther(!everyOther.value)
+}
