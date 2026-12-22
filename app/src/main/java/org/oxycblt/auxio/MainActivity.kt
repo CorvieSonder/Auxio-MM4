@@ -26,9 +26,14 @@ import androidx.appcompat.app.AppCompatActivity
 import androidx.appcompat.app.AppCompatDelegate
 import androidx.core.view.WindowCompat
 import androidx.core.view.updatePadding
+import androidx.lifecycle.lifecycleScope
 import dagger.hilt.android.AndroidEntryPoint
 import javax.inject.Inject
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
 import org.oxycblt.auxio.databinding.ActivityMainBinding
+import org.oxycblt.auxio.music.IndexingState
+import org.oxycblt.auxio.music.MusicViewModel
 import org.oxycblt.auxio.playback.PlaybackViewModel
 import org.oxycblt.auxio.playback.state.DeferredPlayback
 import org.oxycblt.auxio.ui.UISettings
@@ -53,6 +58,7 @@ import timber.log.Timber as L
 @AndroidEntryPoint
 class MainActivity : AppCompatActivity() {
     private val playbackModel: PlaybackViewModel by viewModels()
+    private val musicModel: MusicViewModel by viewModels()
     @Inject lateinit var uiSettings: UISettings
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -62,6 +68,7 @@ class MainActivity : AppCompatActivity() {
         val binding = ActivityMainBinding.inflate(layoutInflater)
         setContentView(binding.root)
         setupEdgeToEdge(binding.root)
+        reportFullyDrawnWhenLoaded()
         L.d("Activity created")
     }
 
@@ -96,6 +103,17 @@ class MainActivity : AppCompatActivity() {
         } else {
             L.d("Applying normal theme [accent ${uiSettings.accent}]")
             setTheme(uiSettings.accent.theme)
+        }
+    }
+
+    /**
+     * Tell the system the app is fully drawn once the music library has loaded. This marks the
+     * end of startup for tools that measure it, such as Macrobenchmark's time to full display.
+     */
+    private fun reportFullyDrawnWhenLoaded() {
+        lifecycleScope.launch {
+            musicModel.indexingState.first { it is IndexingState.Completed }
+            reportFullyDrawn()
         }
     }
 

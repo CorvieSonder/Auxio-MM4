@@ -1,0 +1,56 @@
+import org.jetbrains.kotlin.gradle.dsl.JvmTarget
+
+// Generates the app's baseline profile and benchmarks startup, library loading and UI with
+// Macrobenchmark. Based on Gramophone's :baselineprofile module (FoedusProgramme/Gramophone).
+// How to run it: see README.md in this folder.
+plugins {
+    id "com.android.test"
+    id "androidx.baselineprofile"
+}
+
+android {
+    namespace "org.oxycblt.auxio.baselineprofile"
+    compileSdk target_sdk
+
+    defaultConfig {
+        // BaselineProfileRule needs API 28 (rooted) or 33.
+        minSdk 28
+        targetSdk target_sdk
+        testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_21
+        targetCompatibility JavaVersion.VERSION_21
+    }
+
+    targetProjectPath ":app"
+}
+
+kotlin {
+    compilerOptions {
+        jvmTarget = JvmTarget.JVM_21
+    }
+}
+
+baselineProfile {
+    // Use an emulator or device that is already running instead of a Gradle managed device.
+    useConnectedDevices = true
+}
+
+androidComponents {
+    // Pass the tested app's id to the tests, since the benchmark builds add a suffix to it.
+    onVariants(selector().all()) { variant ->
+        def loader = variant.artifacts.getBuiltArtifactsLoader()
+        variant.instrumentationRunnerArguments.put(
+            "targetAppId",
+            variant.testedApks.map { loader.load(it).applicationId }
+        )
+    }
+}
+
+dependencies {
+    implementation "androidx.test.ext:junit:1.3.0"
+    implementation "androidx.test.uiautomator:uiautomator:2.3.0"
+    implementation "androidx.benchmark:benchmark-macro-junit4:1.5.0"
+}
