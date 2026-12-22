@@ -57,6 +57,7 @@ object BackupFormat {
             "auxio_queue_extended",
             "auxio_queue_interleaved",
             "auxio_queue_moved",
+            "auxio_queue_queued",
         )
 
     /** Values holding folder permissions. These only work in the app that was granted them. */
