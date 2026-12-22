@@ -32,6 +32,8 @@ import org.oxycblt.auxio.music.MusicRepository
 import org.oxycblt.auxio.playback.state.PlaybackStateManager
 import org.oxycblt.auxio.playback.state.QueueChange
 import org.oxycblt.auxio.playback.state.RepeatMode
+import org.oxycblt.auxio.util.Event
+import org.oxycblt.auxio.util.MutableEvent
 import org.oxycblt.musikr.MusicParent
 import org.oxycblt.musikr.Song
 import timber.log.Timber as L
@@ -46,6 +48,9 @@ interface QueueModeController {
 
     /** The songs that were added to the current queue. */
     val added: StateFlow<AddedSongs>
+
+    /** Something to tell the user about the modes. */
+    val message: Event<QueueModeMessage>
 
     /** Whether the player should pause at the end of the current song. */
     val pauseAtSongEnd: Boolean
@@ -103,6 +108,10 @@ constructor(
     private var interleaveDue = false
     // Whether the random songs that are still to come have to be removed.
     private var cleanDue = false
+    // Whether the mode changed, so that the songs it added have to be replaced.
+    private var restartDue = false
+    // Whether the user just asked for random songs in between, and should know if there are none.
+    private var betweenPicked = false
     // Whether the queue is being changed by this class.
     private var applying = false
 
@@ -114,6 +123,9 @@ constructor(
 
     override val added: StateFlow<AddedSongs>
         field = MutableStateFlow(store.added)
+
+    override val message: Event<QueueModeMessage>
+        field = MutableEvent<QueueModeMessage>()
 
     override val pauseAtSongEnd: Boolean
         get() = mode.value == QueueMode.END_AFTER_SONG
@@ -132,6 +144,10 @@ constructor(
         if (mode != null && playbackManager.repeatMode != RepeatMode.NONE) {
             playbackManager.repeatMode(RepeatMode.NONE)
         }
+        if (this.mode.value != mode) {
+            restartDue = true
+            interleaveDue = true
+        }
         this.mode.value = mode
         store.mode = mode
         listener?.onQueueModeChanged()
@@ -144,16 +160,21 @@ constructor(
         store.everyOther = enabled
         interleaveDue = enabled
         cleanDue = !enabled
+        betweenPicked = enabled
         update()
     }
 
     override fun onNewSelection() {
         job?.cancel()
+        if (mode.value != null || everyOther.value) {
+            message.put(QueueModeMessage.RESET)
+        }
         mode.value = null
         store.mode = null
         everyOther.value = false
         store.everyOther = false
         cleanDue = false
+        restartDue = false
         changeAdded(AddedSongs())
         listener?.onQueueModeChanged()
     }
@@ -216,18 +237,23 @@ constructor(
         if (index !in queue.indices) return
         val extendMode = mode.value?.takeIf { it != QueueMode.END_AFTER_SONG }
         val interleave = everyOther.value && interleaveDue
-        if (extendMode == null && !interleave && !cleanDue) return
+        if (extendMode == null && !interleave && !cleanDue && !restartDue) return
 
         // Any change to the queue or the modes cancels this job, so the plan cannot be outdated by
         // the time that it is applied.
         job = scope.launch {
             val library = musicRepository.library ?: return@launch
             val clean = cleanDue
+            val restart = restartDue
             val planner = QueuePlanner(library.songs, queue, index, added.value)
             val plan =
-                withContext(Dispatchers.Default) { planner.plan(extendMode, clean, interleave) }
+                withContext(Dispatchers.Default) {
+                    planner.plan(extendMode, clean, interleave, restart)
+                }
             interleaveDue = false
             cleanDue = false
+            restartDue = false
+            report(plan)
             if (plan.isEmpty()) return@launch
             L.d("Changing queue [removed=${plan.remove.size} inserted=${plan.insert.size}]")
             // Mark the songs first, so that the queue already shows them as added.
@@ -236,6 +262,22 @@ constructor(
             playbackManager.editUpcoming(plan.remove, plan.insert)
             applying = false
         }
+    }
+
+    /** Tell the user if a mode has no songs left to add, and turn it off. */
+    private fun report(plan: QueuePlan) {
+        if (plan.extendMessage != null) {
+            // Not done with setMode, as that would remove the songs that were added before.
+            mode.value = null
+            store.mode = null
+            message.put(plan.extendMessage)
+        }
+        if (plan.betweenMessage != null && betweenPicked) {
+            everyOther.value = false
+            store.everyOther = false
+            message.put(plan.betweenMessage)
+        }
+        betweenPicked = false
     }
 
     /** Forget added songs that are not in the queue anymore. */

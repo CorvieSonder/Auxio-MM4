@@ -24,31 +24,25 @@ import org.oxycblt.musikr.Music
 import org.oxycblt.musikr.Song
 
 /**
- * Pick random songs to extend a queue with, matching a [seed] song as the [mode] asks for. If too
- * few songs match, the rest is picked from all songs.
+ * Pick random songs to extend a queue with, matching a [seed] song as the [mode] asks for.
  *
  * @param mode The [QueueMode] to pick songs for.
  * @param seed The [Song] that the picked songs should be similar to.
  * @param exclude The songs that must not be picked.
- * @param count How many songs to pick. Fewer are returned if there are not enough songs.
+ * @param count How many songs to pick. Fewer are returned if not enough songs match.
  */
 fun Collection<Song>.pickSimilar(
     mode: QueueMode,
     seed: Song,
     exclude: Set<Music.UID>,
     count: Int,
-): List<Song> {
-    val similar =
-        when (mode) {
-            QueueMode.EXTEND_BY_GENRE -> sharing(seed) { song -> song.genres.map { it.uid } }
-            QueueMode.EXTEND_BY_ARTIST -> sharing(seed) { song -> song.artists.map { it.uid } }
-            QueueMode.EXTEND_RANDOMLY,
-            QueueMode.END_AFTER_SONG -> emptyList()
-        }
-    val picked = similar.pickRandom(exclude, count)
-    if (picked.size == count) return picked
-    return picked + pickRandom(exclude + picked.map { it.uid }, count - picked.size)
-}
+): List<Song> =
+    when (mode) {
+        QueueMode.EXTEND_BY_GENRE -> sharing(seed) { song -> song.genres.map { it.uid } }
+        QueueMode.EXTEND_BY_ARTIST -> sharing(seed) { song -> song.artists.map { it.uid } }
+        QueueMode.EXTEND_RANDOMLY -> this
+        QueueMode.END_AFTER_SONG -> emptyList()
+    }.pickRandom(exclude, count)
 
 /**
  * Pick random songs.

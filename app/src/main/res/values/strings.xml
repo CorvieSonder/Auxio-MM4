@@ -188,6 +188,11 @@
     <string name="lbl_extend_randomly">Auto-extend randomly</string>
     <string name="lbl_end_after_song">End after current song</string>
     <string name="lbl_shuffle_off">Shuffle off</string>
+    <string name="err_library_queued">Whole library already queued!</string>
+    <string name="err_nothing_between">No songs left to play in between!</string>
+    <string name="err_no_same_genre">No more songs of this genre!</string>
+    <string name="err_no_same_artist">No more songs by this artist!</string>
+    <string name="msg_queue_mode_reset">New selection, queue mode turned off</string>
     <string name="lbl_every_other_shuffle">Random song in between</string>
     <!-- Shown on songs that were added to the queue automatically -->
     <string name="lbl_queue_added">Added</string>

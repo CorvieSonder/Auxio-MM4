@@ -25,6 +25,7 @@ import kotlinx.coroutines.flow.StateFlow
 import org.oxycblt.auxio.playback.state.DeferredPlayback
 import org.oxycblt.auxio.playback.state.PlaybackStateManager
 import org.oxycblt.auxio.playback.state.RepeatMode
+import org.oxycblt.auxio.util.Event
 
 /** A [ViewModel] that shows and changes the [QueueMode]. */
 @HiltViewModel
@@ -42,6 +43,9 @@ constructor(
 
     /** The songs that were added to the current queue. */
     val added: StateFlow<AddedSongs> = controller.added
+
+    /** Something to tell the user about the modes. */
+    val message: Event<QueueModeMessage> = controller.message
 
     /** The current [RepeatMode]. */
     val repeatMode: RepeatMode
