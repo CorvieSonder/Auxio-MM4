@@ -441,7 +441,9 @@ class PlaylistDetailFragment :
                     )
             }
             is Show.GenreDetails -> {
-                error("Unexpected show command $show")
+                L.d("Navigating to ${show.genre}")
+                findNavController()
+                    .navigateSafe(PlaylistDetailFragmentDirections.showGenre(show.genre.uid))
             }
             null -> {}
         }

@@ -263,7 +263,11 @@ class ArtistDetailFragment : DetailFragment<Artist, Music>() {
                         ArtistDetailFragmentDirections.showCustomValue(show.customValue.uid)
                     )
             }
-            is Show.GenreDetails,
+            is Show.GenreDetails -> {
+                L.d("Navigating to ${show.genre}")
+                findNavController()
+                    .navigateSafe(ArtistDetailFragmentDirections.showGenre(show.genre.uid))
+            }
             is Show.PlaylistDetails -> {
                 error("Unexpected show command $show")
             }
@@ -313,11 +317,24 @@ class ArtistDetailFragment : DetailFragment<Artist, Music>() {
                         decision.songs.map { it.uid }.toTypedArray(),
                     )
                 }
-                is PlaylistDecision.New,
+                is PlaylistDecision.New -> {
+                    L.d("Creating new playlist")
+                    ArtistDetailFragmentDirections.newPlaylist(
+                        decision.songs.map { it.uid }.toTypedArray(),
+                        decision.template,
+                        decision.reason,
+                        decision.parent?.uid,
+                    )
+                }
                 is PlaylistDecision.Import,
                 is PlaylistDecision.Rename,
                 is PlaylistDecision.Export,
-                is PlaylistDecision.Delete -> error("Unexpected playlist decision $decision")
+                is PlaylistDecision.Delete -> {
+                    // This page has no playlists to change, so do not crash if asked to.
+                    L.w("Ignoring playlist decision $decision")
+                    musicModel.playlistDecision.consume()
+                    return
+                }
             }
         findNavController().navigateSafe(directions)
     }
