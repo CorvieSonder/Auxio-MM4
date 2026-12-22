@@ -25,6 +25,7 @@ import android.view.inputmethod.InputMethodManager
 import androidx.activity.result.ActivityResultLauncher
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.widget.PopupMenu
+import androidx.core.view.children
 import androidx.core.view.isInvisible
 import androidx.core.view.isVisible
 import androidx.core.view.postDelayed
@@ -54,6 +55,7 @@ import org.oxycblt.auxio.music.PlaylistDecision
 import org.oxycblt.auxio.music.PlaylistMessage
 import org.oxycblt.auxio.music.rating.Rating
 import org.oxycblt.auxio.music.rating.formatMinimum
+import org.oxycblt.auxio.music.resolve
 import org.oxycblt.auxio.music.tree.PlaylistTreeRepository
 import org.oxycblt.auxio.music.tree.describePlaylistPath
 import org.oxycblt.auxio.playback.PlaybackDecision
@@ -151,7 +153,14 @@ class SearchFragment : ListFragment<Music, FragmentSearchBinding>() {
                 findNavController().navigateUp()
             }
 
-            setOnMenuItemClickListener(this@SearchFragment)
+            setOnMenuItemClickListener {
+                if (it.itemId == R.id.action_tag_match_mode) {
+                    searchModel.toggleTagMatchMode()
+                    true
+                } else {
+                    onMenuItemClick(it)
+                }
+            }
         }
 
         binding.searchEditText.apply {
@@ -214,6 +223,9 @@ class SearchFragment : ListFragment<Music, FragmentSearchBinding>() {
             setOnClickListener { showRatingMenu(this) }
         }
 
+        binding.searchPickGenres.setOnClickListener { pickTags(TagType.GENRES) }
+        binding.searchPickMoods.setOnClickListener { pickTags(TagType.MOODS) }
+
         binding.searchRecycler.apply {
             adapter = searchAdapter
             (layoutManager as GridLayoutManager).setFullWidthLookup {
@@ -227,6 +239,7 @@ class SearchFragment : ListFragment<Music, FragmentSearchBinding>() {
 
         // --- VIEWMODEL SETUP ---
 
+        collectImmediately(searchModel.tagFilter, ::updateTagFilter)
         collectImmediately(searchModel.searchResults, ::updateSearchResults)
         collectImmediately(listModel.selected, ::updateSelection)
         collect(listModel.menu.flow, ::handleMenu)
@@ -250,7 +263,14 @@ class SearchFragment : ListFragment<Music, FragmentSearchBinding>() {
 
     override fun onRealClick(item: Music) {
         when (item) {
-            is Song -> playbackModel.play(item, searchModel.playWith)
+            is Song -> {
+                val songs = searchModel.songsToQueue
+                if (songs != null && item in songs) {
+                    playbackModel.play(item, songs)
+                } else {
+                    playbackModel.play(item, searchModel.playWith)
+                }
+            }
             is Album -> detailModel.showAlbum(item)
             is Artist -> detailModel.showArtist(item)
             is Genre -> detailModel.showGenre(item)
@@ -273,6 +293,57 @@ class SearchFragment : ListFragment<Music, FragmentSearchBinding>() {
             is Grouping -> listModel.openMenu(R.menu.parent, item)
             is CustomValue -> listModel.openMenu(R.menu.parent, item)
             is Playlist -> listModel.openMenu(R.menu.playlist, item)
+        }
+    }
+
+    private fun pickTags(type: TagType) {
+        if (childFragmentManager.findFragmentByTag(TagFilterDialog.TAG) != null) return
+        hideKeyboard()
+        TagFilterDialog.from(type).show(childFragmentManager, TagFilterDialog.TAG)
+    }
+
+    private fun updateTagFilter(filter: TagFilter) {
+        val binding = requireBinding()
+
+        // Only one type of tag can be used at a time, so gray out the other one.
+        binding.searchPickGenres.isEnabled = !filter.isActive || filter.type == TagType.GENRES
+        binding.searchPickMoods.isEnabled = !filter.isActive || filter.type == TagType.MOODS
+
+        // Picked tags only find songs and artists. Other chips that are not music types (not
+        // checkable) keep working.
+        for (chip in binding.searchFilters.children.filterIsInstance<Chip>()) {
+            chip.isEnabled =
+                !filter.isActive ||
+                    !chip.isCheckable ||
+                    chip.id == R.id.search_filter_songs ||
+                    chip.id == R.id.search_filter_artists
+        }
+
+        binding.searchNormalToolbar.menu.findItem(R.id.action_tag_match_mode).apply {
+            isVisible = filter.picked.size > 1
+            setTitle(
+                when (filter.mode) {
+                    TagMatchMode.ALL -> R.string.lbl_match_all
+                    TagMatchMode.ANY -> R.string.lbl_match_any
+                },
+            )
+        }
+
+        // Show the picked tags behind the two chips that pick them. Tapping one removes it.
+        binding.searchTags.children
+            .filter { it != binding.searchPickGenres && it != binding.searchPickMoods }
+            .toList()
+            .forEach { binding.searchTags.removeView(it) }
+        for (tag in searchModel.tagsOf(filter.type).filter { it.uid in filter.picked }) {
+            val chip =
+                layoutInflater.inflate(R.layout.item_tag_chip, binding.searchTags, false) as Chip
+            val remove = View.OnClickListener {
+                searchModel.pickTags(filter.type, filter.picked - tag.uid)
+            }
+            chip.text = tag.name.resolve(requireContext())
+            chip.setOnClickListener(remove)
+            chip.setOnCloseIconClickListener(remove)
+            binding.searchTags.addView(chip)
         }
     }
 

@@ -44,6 +44,12 @@
 
         <SwitchPreferenceCompat
             app:defaultValue="true"
+            app:key="@string/set_key_play_tag_results"
+            app:summary="@string/set_play_tag_results_desc"
+            app:title="@string/set_play_tag_results" />
+
+        <SwitchPreferenceCompat
+            app:defaultValue="true"
             app:key="@string/set_key_keep_shuffle"
             app:summary="@string/set_keep_shuffle_desc"
             app:title="@string/set_keep_shuffle" />

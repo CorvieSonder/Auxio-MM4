@@ -65,6 +65,7 @@
     <string name="set_key_now_playing_bar" translatable="false">auxio_now_playing_bar</string>
 
     <string name="set_key_search_filters" translatable="false">auxio_search_filters</string>
+    <string name="set_key_play_tag_results" translatable="false">auxio_play_tag_results</string>
 
     <string name="set_key_task_exit" translatable="false">auxio_task_exit</string>
 

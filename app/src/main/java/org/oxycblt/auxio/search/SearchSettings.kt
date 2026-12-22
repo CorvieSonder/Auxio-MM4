@@ -34,6 +34,8 @@ import org.oxycblt.auxio.settings.Settings
 interface SearchSettings : Settings<Nothing> {
     /** The type of Music the search view should filter to. */
     var filters: Set<MusicType>
+    /** Whether tapping a song found by picked tags queues every song found. */
+    val playTagResults: Boolean
 }
 
 class SearchSettingsImpl @Inject constructor(@ApplicationContext context: Context) :
@@ -68,6 +70,9 @@ class SearchSettingsImpl @Inject constructor(@ApplicationContext context: Contex
             }
             sharedPreferences.edit { putInt(getString(R.string.set_key_search_filters), intCode) }
         }
+
+    override val playTagResults: Boolean
+        get() = sharedPreferences.getBoolean(getString(R.string.set_key_play_tag_results), true)
 
     override fun migrate() {
         val filter = MusicType.fromIntCode(sharedPreferences.getInt(OLD_KEY_SEARCH_FILTER, 0))

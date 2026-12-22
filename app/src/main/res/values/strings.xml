@@ -130,6 +130,11 @@
     <string name="lbl_filter">Filter</string>
     <!-- As in to not filter -->
     <string name="lbl_filter_all">All</string>
+    <string name="lbl_pick_genres">Pick genres</string>
+    <string name="lbl_pick_moods">Pick moods</string>
+    <string name="lbl_clear_picked">Clear</string>
+    <string name="lbl_match_all">AND</string>
+    <string name="lbl_match_any">OR</string>
 
     <string name="lbl_name">Name</string>
     <string name="lbl_date">Date</string>
@@ -362,6 +367,8 @@
     <string name="set_behavior">Behavior</string>
     <string name="set_play_in_list_with">When playing from the library</string>
     <string name="set_play_in_parent_with">When playing from item details</string>
+    <string name="set_play_tag_results">Play all genre or mood search results</string>
+    <string name="set_play_tag_results_desc">When tapping a song found by picked genres or moods, queue every song found</string>
     <string name="set_play_song_none">Play from shown item</string>
     <string name="set_play_song_from_all">Play from all songs</string>
     <string name="set_play_song_from_album">Play from album</string>
@@ -640,6 +647,8 @@
     <string name="fmt_indexing">Loading your music library… (%1$d/%2$d)</string>
     <string name="fmt_deletion_info">Delete %s? This cannot be undone.</string>
 
+    <!-- As in the name of a genre or mood, and its amount of songs -->
+    <string name="fmt_tag_choice" translatable="false">%1$s (%2$d)</string>
     <string name="fmt_lib_song_count">Songs loaded: %d</string>
     <string name="fmt_lib_album_count">Albums loaded: %d</string>
     <string name="fmt_lib_artist_count">Artists loaded: %d</string>
