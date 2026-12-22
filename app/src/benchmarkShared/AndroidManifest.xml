@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Only merged into the benchmarkRelease and nonMinifiedRelease builds. -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
+    <application>
+        <!-- Own authority, so the benchmark build installs next to a normal build. -->
+        <provider
+            android:name=".image.CoverProvider"
+            android:authorities="${applicationId}.image.CoverProvider"
+            tools:replace="android:authorities" />
+
+        <receiver
+            android:name=".benchmark.BenchmarkFixtureReceiver"
+            android:exported="true"
+            android:permission="android.permission.DUMP">
+            <intent-filter>
+                <action android:name="org.oxycblt.auxio.benchmark.CLEAR_MUSIC_CACHE" />
+            </intent-filter>
+        </receiver>
+    </application>
+</manifest>
