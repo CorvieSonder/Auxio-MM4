@@ -61,6 +61,9 @@
     <string name="set_key_artist_songs_sort" translatable="false">auxio_artist_sort</string>
     <string name="set_key_genre_songs_sort" translatable="false">auxio_genre_sort</string>
 
+    <string name="set_key_last_tab" translatable="false">auxio_last_tab</string>
+    <string name="set_key_last_page" translatable="false">auxio_last_page</string>
+
     <string name="set_key_library_revision" translatable="false">auxio_library_revision</string>
 
     <string name="set_key_force_reload_workaround" translatable="false">auxio_force_reload</string>
