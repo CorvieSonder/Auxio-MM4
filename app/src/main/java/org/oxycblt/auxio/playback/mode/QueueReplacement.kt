@@ -21,6 +21,7 @@ package org.oxycblt.auxio.playback.mode
 import androidx.annotation.StringRes
 import org.oxycblt.auxio.R
 import org.oxycblt.auxio.playback.state.RawQueue
+import org.oxycblt.musikr.Music
 import org.oxycblt.musikr.Song
 
 /**
@@ -65,14 +66,14 @@ fun RawQueue.replaceUpcoming(songs: List<Song>, keep: (Song) -> Boolean): RawQue
  * shuffle is turned off.
  *
  * @param songs The songs to add.
- * @param original The queue to take the unshuffled order from. Songs that it does not have go last.
+ * @param original The unshuffled order of the other queue. Songs that it does not have go last.
  * @return The new queue.
  */
-fun RawQueue.append(songs: List<Song>, original: RawQueue): RawQueue {
+fun RawQueue.append(songs: List<Song>, original: List<Music.UID>): RawQueue {
     if (!isShuffled) {
         return RawQueue(heap + songs, emptyList(), heapIndex)
     }
-    val positions = original.heap.withIndex().associate { (at, song) -> song.uid to at }
+    val positions = original.withIndex().associate { (at, uid) -> uid to at }
     val queue = resolveSongs() + songs
     val order = queue.indices.sortedBy { positions[queue[it].uid] ?: Int.MAX_VALUE }
     val mapping = IntArray(queue.size)

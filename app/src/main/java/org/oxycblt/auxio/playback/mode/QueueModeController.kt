@@ -143,6 +143,7 @@ constructor(
     private val commandFactory: PlaybackCommand.Factory,
     private val musicRepository: MusicRepository,
     private val store: QueueModeStore,
+    private val replacedStore: ReplacedQueueStore,
 ) : QueueModeController, PlaybackStateManager.Listener {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
     private var job: Job? = null
@@ -151,8 +152,11 @@ constructor(
     // The song that a mode that replaces songs goes by.
     private var seed = store.seed
     // The queue from before a mode replaced its songs, to bring them back once it is turned off.
-    // Not kept when the app restarts.
     private var replaced: ReplacedQueue? = null
+    // Reads the queue above after the app restarts.
+    private var loadJob: Job? = null
+    // Stores the queue above.
+    private var saveJob: Job? = null
     private var listener: QueueModeController.Listener? = null
     // Whether random songs may be missing between the next songs. Not set when the user edits the
     // queue, as they could not remove or replace the random songs otherwise.
@@ -191,6 +195,9 @@ constructor(
 
     init {
         playbackManager.addListener(this)
+        if (store.mode?.replaces == true) {
+            loadJob = scope.launch { replaced = replacedStore.read() }
+        }
     }
 
     override fun setListener(listener: QueueModeController.Listener?) {
@@ -273,7 +280,7 @@ constructor(
         changeModes(mode.takeIf { it == QueueMode.END_AFTER_SONG }, false)
         restartDue = false
         val replaced = replaced
-        this.replaced = null
+        changeReplaced(null)
         val rawQueue = playbackManager.clearQueue()
         // Set last, as the change to the queue drops what was cleared before.
         last = rawQueue?.let {
@@ -323,7 +330,7 @@ constructor(
         interleaveDue = false
         restartDue = false
         changeSeed(last.seed)
-        replaced = last.replaced
+        changeReplaced(last.replaced)
         forgetUndo()
     }
 
@@ -343,7 +350,7 @@ constructor(
         everyOther.value = false
         store.everyOther = false
         restartDue = false
-        replaced = null
+        changeReplaced(null)
         changeAdded(AddedSongs())
         listener?.onQueueModeChanged()
     }
@@ -512,13 +519,14 @@ constructor(
                 replaced,
             )
         job?.cancel()
-        replaced =
+        changeReplaced(
             when {
                 mode == null -> null
                 // Songs of another mode do not have to come back.
                 this.mode.value?.replaces == true && replaced != null -> replaced
-                else -> ReplacedQueue(rawQueue, oldAdded)
-            }
+                else -> ReplacedQueue.from(rawQueue, oldAdded)
+            },
+        )
         changeModes(mode, false)
         interleaveDue = false
         restartDue = false
@@ -554,7 +562,7 @@ constructor(
     private fun restoreReplaced(keepAdded: Boolean = false) {
         val old = replaced
         val library = musicRepository.library
-        replaced = null
+        changeReplaced(null)
         if (old == null || library == null) {
             if (!keepAdded) removeUpcoming(added.value.extended)
             return
@@ -566,18 +574,17 @@ constructor(
             }
         val keptUids = kept.heap.mapTo(mutableSetOf()) { it.uid }
         val songs =
-            old.rawQueue
-                .resolveSongs()
-                .drop(old.rawQueue.resolveIndex() + 1)
-                .filter { it.uid !in keptUids && !old.added.isAutomatic(it.uid) }
+            old.upcoming
+                .map { old.order[it] }
+                .filter { it !in keptUids }
                 // The library may have been reloaded since.
-                .mapNotNull { library.findSong(it.uid) }
+                .mapNotNull { library.findSong(it) }
         L.d("Bringing back replaced songs [kept=${keptUids.size} old=${songs.size}]")
-        val oldMixed = songs.map { it.uid }.filter { it in old.added.mixed }
+        val oldMixed = songs.map { it.uid }.filter { it in old.mixed }
         val marks = current.filter { it in keptUids }
         // Mark the songs first, so that the queue already shows them as added.
         changeAdded(marks.copy(mixed = marks.mixed + oldMixed))
-        replaceQueue(kept.append(songs, old.rawQueue))
+        replaceQueue(kept.append(songs, old.order))
     }
 
     /** Remove the songs with the given UIDs that are still to come. */
@@ -633,6 +640,18 @@ constructor(
         changeAdded(current.filter { it in uids })
     }
 
+    private fun changeReplaced(new: ReplacedQueue?) {
+        loadJob?.cancel()
+        if (replaced == new) return
+        replaced = new
+        val previous = saveJob
+        saveJob = scope.launch {
+            // The last change has to be stored last.
+            previous?.join()
+            replacedStore.write(new)
+        }
+    }
+
     private fun changeSeed(new: Music.UID?) {
         seed = new
         store.seed = new
@@ -654,9 +673,6 @@ constructor(
         val seed: Music.UID?,
         val replaced: ReplacedQueue?,
     )
-
-    /** The queue from before a mode replaced its songs, and the songs that were added to it. */
-    private class ReplacedQueue(val rawQueue: RawQueue, val added: AddedSongs)
 
     private companion object {
         /** How many songs a genre mix has. */

@@ -18,13 +18,35 @@
  
 package org.oxycblt.auxio.playback.mode
 
+import android.content.Context
+import androidx.room.Room
 import dagger.Binds
 import dagger.Module
+import dagger.Provides
 import dagger.hilt.InstallIn
+import dagger.hilt.android.qualifiers.ApplicationContext
 import dagger.hilt.components.SingletonComponent
+import javax.inject.Singleton
 
 @Module
 @InstallIn(SingletonComponent::class)
 interface QueueModeModule {
     @Binds fun controller(controller: QueueModeControllerImpl): QueueModeController
+}
+
+@Module
+@InstallIn(SingletonComponent::class)
+class ReplacedQueueRoomModule {
+    @Singleton
+    @Provides
+    fun database(@ApplicationContext context: Context) =
+        Room.databaseBuilder(
+                context.applicationContext,
+                ReplacedQueueDatabase::class.java,
+                "replaced_queue.db",
+            )
+            .fallbackToDestructiveMigration(dropAllTables = true)
+            .build()
+
+    @Provides fun replacedQueueDao(database: ReplacedQueueDatabase) = database.replacedQueueDao()
 }
