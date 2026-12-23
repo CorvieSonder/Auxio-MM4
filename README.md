@@ -52,6 +52,8 @@ Playback based on Media3 ExoPlayer · Material Design UI · multiple artists, di
 - Playback speed & pitch
 - Sleep timer with fade-out or "finish the current song"
 - Queue modes: extend the queue automatically by genre, by artist or randomly, play a random library song in between, or stop after the current song (long-press repeat or shuffle)
+- Decade shuffle & Mood shuffle: replace the songs still to come with random ones from the same decade, or with a shared mood, & keep adding more (long-press shuffle); turning them off brings the old queue back. Genres & moods can be excluded from Decade shuffle (e.g. soundtracks)
+- Genre mix: 50 random songs from a song's or artist's genres (in the song & artist menus), with undo
 - Save the queue as a playlist or clear it from the queue view, with undo; the current song keeps playing
 - Crossfade between songs (0–12 s), gapless within albums
 - True Gapless: trims silence at the start & end of each song (off by default; replaces crossfade while on)
@@ -62,6 +64,7 @@ Playback based on Media3 ExoPlayer · Material Design UI · multiple artists, di
 
 **Other**
 - Select all / invert selection
+- Reopens the last tab & page after a restart (album, artist, playlist, mood etc.)
 - Delete songs from a playlist or from the device
 - Use a song as the ringtone
 - Search bar in Settings
@@ -93,7 +96,6 @@ Measured on a phone with about 8,000 songs (release build, System mode).
 ### Planned
 
 - Phone & PC sync improvements as they come up
-- More queue modes: shuffle by decade or mood
 - Spaced Shuffle
 - Custom theme (we're going skeumorphic & hifi babyyyyy but holy moly is it gonna take a while because I want to do this without AI)
 
@@ -124,6 +126,8 @@ Build from source on Linux (the custom Media3 build runs shell scripts, so Windo
 Auxio-MM4 is built on [Auxio](https://github.com/OxygenCobalt/Auxio) by Alexander Capehart (OxygenCobalt) & its contributors. If you like Auxio, consider [supporting its developer](https://github.com/sponsors/OxygenCobalt).
 
 Performance work ported or adapted from: upstream pull requests [#1488](https://github.com/OxygenCobalt/Auxio/pull/1488) (shared transliterator) & [#1499](https://github.com/OxygenCobalt/Auxio/pull/1499) (library from the cache at startup), [#1437](https://github.com/OxygenCobalt/Auxio/pull/1437) (fast scrolling, cover thread pool & queue window), the tag reader leak fix from [HrshD1eux/Music_Player](https://github.com/HrshD1eux/Music_Player), the benchmark module, based on [Gramophone](https://github.com/FoedusProgramme/Gramophone)'s, & an idea for resetting the music cache between benchmark runs from [NeriPlayer](https://github.com/cwuom/NeriPlayer).
+
+The queue modes, Decade shuffle, Mood shuffle & Genre mix were inspired by features in [Symfonium](https://symfonium.app/). No code was taken from it.
 
 [![GNU GPLv3 Image](https://www.gnu.org/graphics/gplv3-127x51.png)](http://www.gnu.org/licenses/gpl-3.0.en.html)
 
