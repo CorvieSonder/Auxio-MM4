@@ -139,7 +139,7 @@ class ArtistListFragment :
     }
 
     override fun onOpenMenu(item: Artist) {
-        listModel.openMenu(R.menu.parent, item)
+        listModel.openMenu(R.menu.artist, item)
     }
 
     private fun updateArtists(artists: List<Artist>) {

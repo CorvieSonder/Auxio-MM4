@@ -25,6 +25,8 @@ import kotlinx.coroutines.flow.StateFlow
 import org.oxycblt.auxio.playback.state.PlaybackStateManager
 import org.oxycblt.auxio.playback.state.RepeatMode
 import org.oxycblt.auxio.util.Event
+import org.oxycblt.musikr.Artist
+import org.oxycblt.musikr.Song
 
 /** A [ViewModel] that shows and changes the [QueueMode]. */
 @HiltViewModel
@@ -46,8 +48,8 @@ constructor(
     /** Something to tell the user about the modes. */
     val message: Event<QueueModeMessage> = controller.message
 
-    /** Whether [undoClear] can bring the last queue back. */
-    val canUndoClear: StateFlow<Boolean> = controller.canUndoClear
+    /** What [undo] would take back, or null if there is nothing. */
+    val undoable: StateFlow<QueueUndo?> = controller.undoable
 
     /** The current [RepeatMode]. */
     val repeatMode: RepeatMode
@@ -87,9 +89,15 @@ constructor(
     /** Remove every song but the current one from the queue, and turn off modes that add songs. */
     fun clearQueue() = controller.clearQueue()
 
-    /** Bring back the queue from before [clearQueue]. */
-    fun undoClear() = controller.undoClear()
+    /** Bring back the queue from before it was cleared or replaced. */
+    fun undo() = controller.undo()
 
-    /** Drop the queue that is kept for [undoClear]. */
-    fun forgetCleared() = controller.forgetCleared()
+    /** Drop the queue that is kept for [undo]. */
+    fun forgetUndo() = controller.forgetUndo()
+
+    /** Replace the songs still to come with a mix of songs that share a genre with a [Song]. */
+    fun mixGenresOf(song: Song) = controller.mixGenres(song.genres, song)
+
+    /** Replace the songs still to come with a mix of songs in the genres of an [Artist]. */
+    fun mixGenresOf(artist: Artist) = controller.mixGenres(artist.genres)
 }

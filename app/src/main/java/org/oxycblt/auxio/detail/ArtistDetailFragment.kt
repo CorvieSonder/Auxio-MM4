@@ -110,7 +110,7 @@ class ArtistDetailFragment : DetailFragment<Artist, Music>() {
 
     override fun onOpenParentMenu() {
         val currentArtist = detailModel.currentArtist.value ?: return
-        listModel.openMenu(R.menu.detail_parent, currentArtist)
+        listModel.openMenu(R.menu.detail_artist, currentArtist)
     }
 
     override fun onOpenMenu(item: Music) {

@@ -248,7 +248,7 @@ class SearchFragment : ListFragment<Music, FragmentSearchBinding>() {
         when (item) {
             is Song -> listModel.openMenu(R.menu.song, item, searchModel.playWith)
             is Album -> listModel.openMenu(R.menu.album, item)
-            is Artist -> listModel.openMenu(R.menu.parent, item)
+            is Artist -> listModel.openMenu(R.menu.artist, item)
             is Genre -> listModel.openMenu(R.menu.parent, item)
             is Composer -> listModel.openMenu(R.menu.parent, item)
             is Mood -> listModel.openMenu(R.menu.parent, item)

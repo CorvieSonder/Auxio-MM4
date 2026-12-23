@@ -55,6 +55,7 @@ class QueuePlanner(
     private val queue: List<Song>,
     private val index: Int,
     private val added: AddedSongs,
+    private val seed: Song?,
 ) {
     /**
      * Plan a change.
@@ -114,14 +115,15 @@ class QueuePlanner(
         return QueuePlan(
             remove,
             insert,
-            AddedSongs(
+            added.copy(
                 extended = added.extended.intersect(present) + extension.map { it.uid },
                 interleaved = added.interleaved.intersect(present) + between.map { it.uid },
-                queued = added.queued,
             ),
             extendMessage =
                 when {
                     picked == null || picked.isNotEmpty() -> null
+                    mode == QueueMode.DECADE_SHUFFLE -> QueueModeMessage.NO_SAME_DECADE
+                    mode == QueueMode.MOOD_SHUFFLE -> QueueModeMessage.NO_SAME_MOOD
                     isFull -> QueueModeMessage.LIBRARY_QUEUED
                     mode == QueueMode.EXTEND_BY_GENRE -> QueueModeMessage.NO_SAME_GENRE
                     mode == QueueMode.EXTEND_BY_ARTIST -> QueueModeMessage.NO_SAME_ARTIST
@@ -138,11 +140,15 @@ class QueuePlanner(
     private fun extend(songs: List<Song>, mode: QueueMode?, now: Boolean): List<Song>? {
         if (mode == null) return null
         if (!now && songs.lastIndex - index > MIN_LEFT) return null
+        val exclude = songs.mapTo(mutableSetOf()) { it.uid }
+        if (mode.replaces) {
+            return seed?.let { library.pickSimilar(mode, it, exclude, BATCH) }.orEmpty()
+        }
         // Go by the last song that no mode added, so that the added songs do not drift away from
         // what the user picked.
-        val seed =
+        val last =
             queue.subList(0, index + 1).lastOrNull { !added.isAutomatic(it.uid) } ?: queue[index]
-        return library.pickSimilar(mode, seed, songs.mapTo(mutableSetOf()) { it.uid }, BATCH)
+        return library.pickSimilar(mode, last, exclude, BATCH)
     }
 
     /** Find the positions that a random song is missing after, up to [AHEAD] songs ahead. */
@@ -156,12 +162,12 @@ class QueuePlanner(
             .take((AHEAD - present.size).coerceAtLeast(0))
     }
 
-    private companion object {
+    companion object {
         /** Extend the queue once there are this many songs or fewer after the current one. */
-        const val MIN_LEFT = 5
+        private const val MIN_LEFT = 5
         /** How many songs to extend the queue with at once. */
         const val BATCH = 10
         /** How many random songs to keep ready between the next songs. */
-        const val AHEAD = 10
+        private const val AHEAD = 10
     }
 }
