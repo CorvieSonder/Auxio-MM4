@@ -376,6 +376,7 @@ class PlaybackPanelFragment :
                 playbackModel.song.value?.let {
                     MoodEditDialog.from(listOf(it)).show(childFragmentManager, MoodEditDialog.TAG)
                 }
+            R.id.action_genre_mix -> playbackModel.song.value?.let(queueModeModel::mixGenresOf)
             R.id.action_ringtone ->
                 playbackModel.song.value?.let { requireContext().setAsRingtone(it) }
             R.id.action_delete_song ->
