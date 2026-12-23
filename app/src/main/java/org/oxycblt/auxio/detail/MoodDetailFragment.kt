@@ -109,7 +109,7 @@ class MoodDetailFragment : DetailFragment<Mood, Music>() {
 
     override fun onOpenMenu(item: Music) {
         when (item) {
-            is Artist -> listModel.openMenu(R.menu.parent, item)
+            is Artist -> listModel.openMenu(R.menu.artist, item)
             is Song -> listModel.openMenu(R.menu.song, item, detailModel.playInMoodWith)
             else -> error("Unexpected datatype: ${item::class.simpleName}")
         }

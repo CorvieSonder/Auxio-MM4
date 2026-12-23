@@ -57,6 +57,16 @@ class QueueModeStore @Inject constructor(@ApplicationContext private val context
     val removeWhenOff: Boolean
         get() = preferences.getBoolean(context.getString(R.string.set_key_remove_every_other), true)
 
+    /** The song that the active [QueueMode] was picked for, if it goes by that song. */
+    var seed: Music.UID?
+        get() =
+            preferences.getString(context.getString(R.string.set_key_queue_seed), null)?.let {
+                Music.UID.fromString(it)
+            }
+        set(value) = preferences.edit {
+            putString(context.getString(R.string.set_key_queue_seed), value?.toString())
+        }
+
     /** The songs that were added to the queue. */
     var added: AddedSongs
         get() =
@@ -64,6 +74,7 @@ class QueueModeStore @Inject constructor(@ApplicationContext private val context
                 extended = readUids(R.string.set_key_queue_extended),
                 interleaved = readUids(R.string.set_key_queue_interleaved),
                 queued = readUids(R.string.set_key_queue_queued),
+                mixed = readUids(R.string.set_key_queue_mixed),
             )
         set(value) = preferences.edit {
             putStringSet(
@@ -77,6 +88,10 @@ class QueueModeStore @Inject constructor(@ApplicationContext private val context
             putStringSet(
                 context.getString(R.string.set_key_queue_queued),
                 value.queued.mapTo(mutableSetOf()) { it.toString() },
+            )
+            putStringSet(
+                context.getString(R.string.set_key_queue_mixed),
+                value.mixed.mapTo(mutableSetOf()) { it.toString() },
             )
         }
 
@@ -94,20 +109,23 @@ class QueueModeStore @Inject constructor(@ApplicationContext private val context
  * @param extended The songs added to the end of the queue.
  * @param interleaved The random songs added between the songs of the queue.
  * @param queued The songs that the user added. The modes never remove or move them.
+ * @param mixed The songs of a genre mix. Kept until the songs still to come are replaced.
  */
 data class AddedSongs(
     val extended: Set<Music.UID> = emptySet(),
     val interleaved: Set<Music.UID> = emptySet(),
     val queued: Set<Music.UID> = emptySet(),
+    val mixed: Set<Music.UID> = emptySet(),
 ) {
     /** Whether the given song was added to the queue. */
-    operator fun contains(uid: Music.UID) = uid in queued || isAutomatic(uid)
+    operator fun contains(uid: Music.UID) = uid in queued || uid in mixed || isAutomatic(uid)
 
     /** Whether the given song was added to the queue by a mode, and not by the user. */
     fun isAutomatic(uid: Music.UID) = uid in extended || uid in interleaved
 
     /** Whether no songs were added to the queue. */
-    fun isEmpty() = extended.isEmpty() && interleaved.isEmpty() && queued.isEmpty()
+    fun isEmpty() =
+        extended.isEmpty() && interleaved.isEmpty() && queued.isEmpty() && mixed.isEmpty()
 
     /** Keep only the songs that [predicate] is true for. */
     fun filter(predicate: (Music.UID) -> Boolean) =
@@ -115,6 +133,7 @@ data class AddedSongs(
             extended.filterTo(mutableSetOf(), predicate),
             interleaved.filterTo(mutableSetOf(), predicate),
             queued.filterTo(mutableSetOf(), predicate),
+            mixed.filterTo(mutableSetOf(), predicate),
         )
 
     /** Mark songs as added by the user, even if a mode added them before. */

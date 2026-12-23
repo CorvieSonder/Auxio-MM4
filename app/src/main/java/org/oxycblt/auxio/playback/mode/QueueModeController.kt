@@ -30,12 +30,16 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.oxycblt.auxio.list.adapter.UpdateInstructions
 import org.oxycblt.auxio.music.MusicRepository
+import org.oxycblt.auxio.playback.state.PlaybackCommand
 import org.oxycblt.auxio.playback.state.PlaybackStateManager
 import org.oxycblt.auxio.playback.state.QueueChange
 import org.oxycblt.auxio.playback.state.RawQueue
 import org.oxycblt.auxio.playback.state.RepeatMode
+import org.oxycblt.auxio.playback.state.ShuffleMode
 import org.oxycblt.auxio.util.Event
 import org.oxycblt.auxio.util.MutableEvent
+import org.oxycblt.musikr.Genre
+import org.oxycblt.musikr.Music
 import org.oxycblt.musikr.MusicParent
 import org.oxycblt.musikr.Song
 import timber.log.Timber as L
@@ -54,14 +58,15 @@ interface QueueModeController {
     /** Something to tell the user about the modes. */
     val message: Event<QueueModeMessage>
 
-    /** Whether [undoClear] can bring the last queue back. */
-    val canUndoClear: StateFlow<Boolean>
+    /** What [undo] would take back, or null if there is nothing. */
+    val undoable: StateFlow<QueueUndo?>
 
     /** Whether the player should pause at the end of the current song. */
     val pauseAtSongEnd: Boolean
 
     /**
-     * Change the active [QueueMode]. Turns repeating off if there is one.
+     * Change the active [QueueMode]. Turns repeating off if there is one. If the mode replaces the
+     * songs still to come but finds no songs for the current one, nothing changes.
      *
      * @param mode The new [QueueMode], or null for none.
      */
@@ -91,11 +96,20 @@ interface QueueModeController {
      */
     fun clearQueue()
 
-    /** Bring back the queue and the modes from before [clearQueue]. */
-    fun undoClear()
+    /**
+     * Replace the songs still to come with a random mix of songs in the given genres, and turn off
+     * the active modes. Keeps the songs that the user queued. Plays the mix if nothing is playing.
+     *
+     * @param genres The genres to mix.
+     * @param first The song to start with if nothing is playing, or null for a random one.
+     */
+    fun mixGenres(genres: List<Genre>, first: Song? = null)
 
-    /** Drop the queue that is kept for [undoClear]. */
-    fun forgetCleared()
+    /** Bring back the queue and the modes from before the queue was cleared or replaced. */
+    fun undo()
+
+    /** Drop the queue that is kept for [undo]. */
+    fun forgetUndo()
 
     /**
      * Called by the player when something new is about to play, but not when the last queue is
@@ -125,11 +139,16 @@ class QueueModeControllerImpl
 @Inject
 constructor(
     private val playbackManager: PlaybackStateManager,
+    private val commandFactory: PlaybackCommand.Factory,
     private val musicRepository: MusicRepository,
     private val store: QueueModeStore,
 ) : QueueModeController, PlaybackStateManager.Listener {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
     private var job: Job? = null
+    // Looks for songs to replace the ones still to come with.
+    private var replaceJob: Job? = null
+    // The song that a mode that replaces songs goes by.
+    private var seed = store.seed
     private var listener: QueueModeController.Listener? = null
     // Whether random songs may be missing between the next songs. Not set when the user edits the
     // queue, as they could not remove or replace the random songs otherwise.
@@ -140,11 +159,12 @@ constructor(
     private var betweenPicked = false
     // Whether the queue is being changed by this class.
     private var applying = false
-    // What the last clear removed. Dropped once the queue or the modes change again.
-    private var cleared: ClearedQueue? = null
+    // The queue before it was cleared or replaced. Dropped once the song, the queue or the modes
+    // change again.
+    private var last: LastQueue? = null
         set(value) {
             field = value
-            canUndoClear.value = value != null
+            undoable.value = value?.undo
         }
 
     override val mode: StateFlow<QueueMode?>
@@ -159,8 +179,8 @@ constructor(
     override val message: Event<QueueModeMessage>
         field = MutableEvent<QueueModeMessage>()
 
-    override val canUndoClear: StateFlow<Boolean>
-        field = MutableStateFlow(false)
+    override val undoable: StateFlow<QueueUndo?>
+        field = MutableStateFlow<QueueUndo?>(null)
 
     override val pauseAtSongEnd: Boolean
         get() = mode.value == QueueMode.END_AFTER_SONG
@@ -176,12 +196,19 @@ constructor(
 
     override fun setMode(mode: QueueMode?) {
         L.d("Changing queue mode to $mode")
-        forgetCleared()
+        replaceJob?.cancel()
+        if (mode != null && mode.replaces) {
+            startReplacing(mode)
+            return
+        }
+        forgetUndo()
         if (mode != null && playbackManager.repeatMode != RepeatMode.NONE) {
             playbackManager.repeatMode(RepeatMode.NONE)
         }
-        if (this.mode.value != mode) {
-            restartDue = true
+        val old = this.mode.value
+        if (old != mode) {
+            // There would be nothing left to play without the songs that replaced the others.
+            restartDue = old?.replaces != true || mode?.extends == true
             interleaveDue = true
         }
         this.mode.value = mode
@@ -192,8 +219,12 @@ constructor(
 
     override fun setEveryOther(enabled: Boolean) {
         L.d("Changing every-other shuffle to $enabled [removeWhenOff=${store.removeWhenOff}]")
-        forgetCleared()
+        forgetUndo()
         job?.cancel()
+        replaceJob?.cancel()
+        if (enabled && mode.value?.replaces == true) {
+            changeModes(null, false)
+        }
         everyOther.value = enabled
         store.everyOther = enabled
         interleaveDue = enabled
@@ -228,33 +259,69 @@ constructor(
         val everyOther = everyOther.value
         val added = added.value
         job?.cancel()
+        replaceJob?.cancel()
         // Changed directly, as the usual way would remove the added songs one by one first.
         changeModes(mode.takeIf { it == QueueMode.END_AFTER_SONG }, false)
         restartDue = false
         val rawQueue = playbackManager.clearQueue()
         // Set last, as the change to the queue drops what was cleared before.
-        cleared = rawQueue?.let { ClearedQueue(it, mode, everyOther, added) }
+        last = rawQueue?.let { LastQueue(QueueUndo.CLEARED, it, mode, everyOther, added, seed) }
     }
 
-    override fun undoClear() {
-        val cleared = cleared ?: return
-        L.d("Undoing queue clear")
+    override fun mixGenres(genres: List<Genre>, first: Song?) {
+        L.d("Mixing ${genres.size} genres")
+        replaceJob?.cancel()
+        replaceJob = scope.launch {
+            val library = musicRepository.library ?: return@launch
+            val songs = withContext(Dispatchers.Default) { library.songs.pickByGenres(genres) }
+            if (songs.isEmpty()) {
+                message.put(QueueModeMessage.NO_GENRE)
+                return@launch
+            }
+            if (playbackManager.currentSong == null) {
+                val mix = (listOfNotNull(first) + songs.filter { it.uid != first?.uid })
+                commandFactory
+                    .songs(mix.take(MIX_SIZE), ShuffleMode.OFF)
+                    ?.let(playbackManager::play)
+                return@launch
+            }
+            val replaced =
+                replaceUpcoming(songs, MIX_SIZE, null) { added, mix ->
+                    added.copy(mixed = added.mixed + mix)
+                }
+            if (!replaced) {
+                message.put(QueueModeMessage.NO_SAME_GENRE)
+            }
+        }
+    }
+
+    override fun undo() {
+        val last = last ?: return
+        L.d("Undoing ${last.undo}")
+        job?.cancel()
+        replaceJob?.cancel()
+        // The modes must not add songs while the queue is being put back.
+        changeModes(null, false)
         // Mark the songs first, so that the queue already shows them as added.
-        changeAdded(cleared.added)
-        playbackManager.restoreQueue(cleared.rawQueue)
-        changeModes(cleared.mode, cleared.everyOther)
-        // The random songs are already back in place.
+        changeAdded(last.added)
+        replaceQueue(last.rawQueue)
+        changeModes(last.mode, last.everyOther)
+        last.repeatMode?.let(playbackManager::repeatMode)
+        // The added songs are already back in place.
         interleaveDue = false
-        forgetCleared()
+        restartDue = false
+        changeSeed(last.seed)
+        forgetUndo()
     }
 
-    override fun forgetCleared() {
-        cleared = null
+    override fun forgetUndo() {
+        last = null
     }
 
     override fun onNewSelection() {
-        forgetCleared()
+        forgetUndo()
         job?.cancel()
+        replaceJob?.cancel()
         if (mode.value != null || everyOther.value) {
             message.put(QueueModeMessage.RESET)
         }
@@ -283,12 +350,14 @@ constructor(
     }
 
     override fun onIndexMoved(index: Int) {
+        // The old queue can only be put back around the song that it was replaced at.
+        forgetUndo()
         interleaveDue = true
         update()
     }
 
     override fun onQueueChanged(queue: List<Song>, index: Int, change: QueueChange) {
-        forgetCleared()
+        forgetUndo()
         if (applying) return
         val instructions = change.instructions
         if (instructions is UpdateInstructions.Add) {
@@ -305,7 +374,8 @@ constructor(
     }
 
     override fun onQueueReordered(queue: List<Song>, index: Int, isShuffled: Boolean) {
-        forgetCleared()
+        forgetUndo()
+        if (applying) return
         trackQueue(queue)
         update()
     }
@@ -316,7 +386,7 @@ constructor(
         index: Int,
         isShuffled: Boolean,
     ) {
-        forgetCleared()
+        forgetUndo()
         trackQueue(queue)
         interleaveDue = true
         update()
@@ -339,7 +409,8 @@ constructor(
         job = scope.launch {
             val library = musicRepository.library ?: return@launch
             val restart = restartDue
-            val planner = QueuePlanner(library.songs, queue, index, added.value)
+            val seed = seed?.let(library::findSong)
+            val planner = QueuePlanner(library.songs, queue, index, added.value, seed)
             val plan =
                 withContext(Dispatchers.Default) {
                     planner.plan(extendMode, interleave, restart)
@@ -353,6 +424,91 @@ constructor(
             changeAdded(plan.added)
             edit(plan.remove, plan.insert)
         }
+    }
+
+    /**
+     * Activate a mode that replaces the songs still to come, if it finds any for the current one.
+     */
+    private fun startReplacing(mode: QueueMode) {
+        val song = playbackManager.currentSong ?: return
+        if (this.mode.value == mode) return
+        if (!mode.fits(song)) {
+            message.put(
+                if (mode == QueueMode.DECADE_SHUFFLE) QueueModeMessage.NO_YEAR
+                else QueueModeMessage.NO_MOOD,
+            )
+            return
+        }
+        replaceJob = scope.launch {
+            val library = musicRepository.library ?: return@launch
+            val songs =
+                withContext(Dispatchers.Default) {
+                    library.songs.pickSimilar(mode, song, emptySet(), Int.MAX_VALUE)
+                }
+            val oldSeed = seed
+            changeSeed(song.uid)
+            val replaced =
+                replaceUpcoming(songs, QueuePlanner.BATCH, mode, oldSeed) { added, new ->
+                    added.copy(extended = added.extended + new)
+                }
+            if (!replaced) {
+                changeSeed(oldSeed)
+                message.put(
+                    if (mode == QueueMode.DECADE_SHUFFLE) QueueModeMessage.NO_SAME_DECADE
+                    else QueueModeMessage.NO_SAME_MOOD,
+                )
+            }
+        }
+    }
+
+    /**
+     * Replace the songs still to come, except for the ones that the user queued.
+     *
+     * @param songs The songs to choose from.
+     * @param count How many songs to add at most.
+     * @param mode The [QueueMode] to activate, in place of the active modes.
+     * @param oldSeed The song that the active [QueueMode] goes by.
+     * @param mark Marks the UIDs of the new songs as added.
+     * @return Whether there were any songs to add. Nothing changes otherwise.
+     */
+    private fun replaceUpcoming(
+        songs: List<Song>,
+        count: Int,
+        mode: QueueMode?,
+        oldSeed: Music.UID? = seed,
+        mark: (AddedSongs, Set<Music.UID>) -> AddedSongs,
+    ): Boolean {
+        val rawQueue = playbackManager.rawQueue
+        val oldAdded = added.value
+        val kept = rawQueue.replaceUpcoming(emptyList()) { it.uid in oldAdded.queued }
+        val keptUids = kept.heap.mapTo(mutableSetOf()) { it.uid }
+        val new = songs.asSequence().filter { it.uid !in keptUids }.take(count).toList()
+        if (new.isEmpty()) return false
+        L.d("Replacing upcoming songs [mode=$mode kept=${keptUids.size} new=${new.size}]")
+        val before =
+            LastQueue(
+                QueueUndo.REPLACED,
+                rawQueue,
+                this.mode.value,
+                everyOther.value,
+                oldAdded,
+                oldSeed,
+                playbackManager.repeatMode,
+            )
+        job?.cancel()
+        if (mode != null && playbackManager.repeatMode != RepeatMode.NONE) {
+            playbackManager.repeatMode(RepeatMode.NONE)
+        }
+        changeModes(mode, false)
+        interleaveDue = false
+        restartDue = false
+        val newUids = new.mapTo(mutableSetOf()) { it.uid }
+        // Mark the songs first, so that the queue already shows them as added.
+        changeAdded(mark(oldAdded.filter { it in keptUids }, newUids))
+        replaceQueue(kept.replaceUpcoming(new) { true })
+        // Set last, as the change to the queue drops what was kept before.
+        last = before
+        return true
     }
 
     /** Change the modes without changing the queue. */
@@ -383,6 +539,13 @@ constructor(
         applying = false
     }
 
+    /** Put another queue around the current song without handling it as a change by the user. */
+    private fun replaceQueue(rawQueue: RawQueue) {
+        applying = true
+        playbackManager.replaceQueue(rawQueue)
+        applying = false
+    }
+
     /** Tell the user if a mode has no songs left to add, and turn it off. */
     private fun report(plan: QueuePlan) {
         if (plan.extendMessage != null) {
@@ -407,17 +570,34 @@ constructor(
         changeAdded(current.filter { it in uids })
     }
 
+    private fun changeSeed(new: Music.UID?) {
+        seed = new
+        store.seed = new
+    }
+
     private fun changeAdded(new: AddedSongs) {
         if (added.value == new) return
         added.value = new
         store.added = new
     }
 
-    /** The queue and the modes from before the queue was cleared. */
-    private class ClearedQueue(
+    /**
+     * The queue and the modes from before the queue was cleared or replaced.
+     *
+     * @param repeatMode The [RepeatMode] to go back to, or null to leave it as it is.
+     */
+    private class LastQueue(
+        val undo: QueueUndo,
         val rawQueue: RawQueue,
         val mode: QueueMode?,
         val everyOther: Boolean,
         val added: AddedSongs,
+        val seed: Music.UID?,
+        val repeatMode: RepeatMode? = null,
     )
+
+    private companion object {
+        /** How many songs a genre mix has. */
+        const val MIX_SIZE = 50
+    }
 }

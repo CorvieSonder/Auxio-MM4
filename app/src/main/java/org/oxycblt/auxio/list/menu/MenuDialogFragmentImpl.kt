@@ -45,6 +45,7 @@ import org.oxycblt.auxio.playback.bar.NowPlayingBar
 import org.oxycblt.auxio.playback.bar.NowPlayingBarRequests
 import org.oxycblt.auxio.playback.bar.NowPlayingBarSettings
 import org.oxycblt.auxio.playback.formatDurationMs
+import org.oxycblt.auxio.playback.mode.QueueModeViewModel
 import org.oxycblt.auxio.util.getPlural
 import org.oxycblt.auxio.util.share
 import org.oxycblt.auxio.util.showToast
@@ -69,6 +70,7 @@ class SongMenuDialogFragment : MenuDialogFragment<Menu.ForSong>() {
     private val detailModel: DetailViewModel by activityViewModels()
     private val musicModel: MusicViewModel by activityViewModels()
     private val playbackModel: PlaybackViewModel by activityViewModels()
+    private val queueModeModel: QueueModeViewModel by activityViewModels()
     private val args: SongMenuDialogFragmentArgs by navArgs()
     @Inject lateinit var barSettings: NowPlayingBarSettings
     @Inject lateinit var barRequests: NowPlayingBarRequests
@@ -129,6 +131,7 @@ class SongMenuDialogFragment : MenuDialogFragment<Menu.ForSong>() {
                 playbackModel.addToQueue(menu.song)
                 requireContext().showToast(R.string.lng_queue_added)
             }
+            R.id.action_genre_mix -> queueModeModel.mixGenresOf(menu.song)
             R.id.action_playlist_add -> musicModel.addToPlaylist(menu.song)
             R.id.action_edit_moods ->
                 MoodEditDialog.from(listOf(menu.song))
@@ -220,6 +223,7 @@ class ArtistMenuDialogFragment : MenuDialogFragment<Menu.ForArtist>() {
     private val detailModel: DetailViewModel by activityViewModels()
     private val musicModel: MusicViewModel by activityViewModels()
     private val playbackModel: PlaybackViewModel by activityViewModels()
+    private val queueModeModel: QueueModeViewModel by activityViewModels()
     private val args: ArtistMenuDialogFragmentArgs by navArgs()
 
     override val parcel
@@ -234,6 +238,7 @@ class ArtistMenuDialogFragment : MenuDialogFragment<Menu.ForArtist>() {
                 R.id.action_shuffle,
                 R.id.action_play_next,
                 R.id.action_queue_add,
+                R.id.action_genre_mix,
                 R.id.action_playlist_add,
                 R.id.action_share,
             )
@@ -275,6 +280,7 @@ class ArtistMenuDialogFragment : MenuDialogFragment<Menu.ForArtist>() {
                 playbackModel.addToQueue(menu.artist)
                 requireContext().showToast(R.string.lng_queue_added)
             }
+            R.id.action_genre_mix -> queueModeModel.mixGenresOf(menu.artist)
             R.id.action_playlist_add -> musicModel.addToPlaylist(menu.artist)
             R.id.action_share -> requireContext().share(menu.artist)
             else -> error("Unexpected menu item $item")

@@ -69,6 +69,8 @@
 
     <string name="set_key_queue_mode" translatable="false">auxio_queue_mode</string>
     <string name="set_key_every_other_shuffle" translatable="false">auxio_every_other_shuffle</string>
+    <string name="set_key_queue_seed" translatable="false">auxio_queue_seed</string>
+    <string name="set_key_queue_mixed" translatable="false">auxio_queue_mixed</string>
     <string name="set_key_queue_extended" translatable="false">auxio_queue_extended</string>
     <string name="set_key_queue_interleaved" translatable="false">auxio_queue_interleaved</string>
     <string name="set_key_queue_queued" translatable="false">auxio_queue_queued</string>

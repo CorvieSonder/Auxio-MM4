@@ -37,6 +37,7 @@ import org.oxycblt.auxio.music.MusicViewModel
 import org.oxycblt.auxio.music.PlaylistDecision
 import org.oxycblt.auxio.playback.PlaybackViewModel
 import org.oxycblt.auxio.playback.mode.QueueModeViewModel
+import org.oxycblt.auxio.playback.mode.QueueUndo
 import org.oxycblt.auxio.ui.ViewBindingFragment
 import org.oxycblt.auxio.util.collectImmediately
 import org.oxycblt.musikr.Song
@@ -96,7 +97,7 @@ class QueueFragment : ViewBindingFragment<FragmentQueueBinding>(), EditClickList
             ::updateQueue,
         )
         collectImmediately(queueModeModel.added, queueAdapter::setAdded)
-        collectImmediately(queueModeModel.canUndoClear, ::updateUndoBar)
+        collectImmediately(queueModeModel.undoable, ::updateUndoBar)
     }
 
     override fun onDestroyBinding(binding: FragmentQueueBinding) {
@@ -125,19 +126,19 @@ class QueueFragment : ViewBindingFragment<FragmentQueueBinding>(), EditClickList
                 .findFirstCompletelyVisibleItemPosition() < 1
     }
 
-    private fun updateUndoBar(canUndo: Boolean) {
+    private fun updateUndoBar(undo: QueueUndo?) {
         undoBar?.dismiss()
         undoBar = null
-        if (!canUndo) return
+        if (undo == null) return
         undoBar =
-            Snackbar.make(requireBinding().root, R.string.lng_queue_cleared, Snackbar.LENGTH_LONG)
-                .setAction(R.string.lbl_undo) { queueModeModel.undoClear() }
+            Snackbar.make(requireBinding().root, undo.text, Snackbar.LENGTH_LONG)
+                .setAction(R.string.lbl_undo) { queueModeModel.undo() }
                 .addCallback(
                     object : BaseTransientBottomBar.BaseCallback<Snackbar>() {
                         override fun onDismissed(bar: Snackbar, event: Int) {
                             // Keep the old queue if this view is just being recreated.
                             if (event == DISMISS_EVENT_TIMEOUT || event == DISMISS_EVENT_SWIPE) {
-                                queueModeModel.forgetCleared()
+                                queueModeModel.forgetUndo()
                             }
                         }
                     },

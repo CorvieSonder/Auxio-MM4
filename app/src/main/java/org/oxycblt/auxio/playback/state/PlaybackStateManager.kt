@@ -66,6 +66,9 @@ interface PlaybackStateManager {
     /** Whether the queue is shuffled or not. */
     val isShuffled: Boolean
 
+    /** The queue as it is in the player, for [replaceQueue]. */
+    val rawQueue: RawQueue
+
     /** The audio session ID of the internal player. Null if no internal player exists. */
     val currentAudioSessionId: Int?
 
@@ -174,18 +177,17 @@ interface PlaybackStateManager {
     /**
      * Remove every [Song] but the current one from the queue. The current one keeps playing.
      *
-     * @return The queue as it was before, for [restoreQueue], or null if there was nothing to
+     * @return The queue as it was before, for [replaceQueue], or null if there was nothing to
      *   remove.
      */
     fun clearQueue(): RawQueue?
 
     /**
-     * Put the [Song]s that [clearQueue] removed back. The current one keeps playing.
+     * Replace every [Song] around the current one, which keeps playing.
      *
-     * @param rawQueue The queue returned by [clearQueue]. Ignored if the queue is not just its
-     *   current [Song] anymore.
+     * @param rawQueue The new queue. Ignored if its current [Song] is not the one playing.
      */
-    fun restoreQueue(rawQueue: RawQueue)
+    fun replaceQueue(rawQueue: RawQueue)
 
     /**
      * Move a [Song] in the queue.
@@ -408,6 +410,9 @@ class PlaybackStateManagerImpl @Inject constructor() : PlaybackStateManager {
     override val isShuffled
         get() = stateMirror.isShuffled
 
+    override val rawQueue
+        get() = stateMirror.rawQueue
+
     override val currentAudioSessionId: Int?
         get() = stateHolder?.audioSessionId
 
@@ -545,14 +550,17 @@ class PlaybackStateManagerImpl @Inject constructor() : PlaybackStateManager {
     }
 
     @Synchronized
-    override fun restoreQueue(rawQueue: RawQueue) {
+    override fun replaceQueue(rawQueue: RawQueue) {
         val stateHolder = stateHolder ?: return
         val song = currentSong ?: return
-        if (queue.size != 1 || rawQueue.heap.getOrNull(rawQueue.heapIndex)?.uid != song.uid) {
-            L.w("Queue changed since it was cleared, not restoring it")
+        if (rawQueue.heap.getOrNull(rawQueue.heapIndex)?.uid != song.uid) {
+            L.w("Current song is not the one of the new queue, not replacing it")
             return
         }
-        L.d("Restoring queue of ${rawQueue.heap.size} songs")
+        if (queue.size > 1) {
+            stateHolder.clearQueue()
+        }
+        L.d("Replacing queue with ${rawQueue.heap.size} songs")
         stateHolder.restoreQueue(rawQueue)
     }
 
