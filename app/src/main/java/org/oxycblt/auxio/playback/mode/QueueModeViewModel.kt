@@ -42,6 +42,9 @@ constructor(
     /** Whether a random song is played between the songs of the queue. */
     val everyOther: StateFlow<Boolean> = controller.everyOther
 
+    /** Whether the queue is shuffled with similar songs spread out. */
+    val spaced: StateFlow<Boolean> = controller.spaced
+
     /** The songs that were added to the current queue. */
     val added: StateFlow<AddedSongs> = controller.added
 
@@ -87,6 +90,9 @@ constructor(
 
     /** Play random songs between the songs of the queue. */
     fun pickEveryOther() = controller.setEveryOther(true)
+
+    /** Shuffle the queue with similar songs spread out. */
+    fun pickSpaced() = controller.shuffleSpaced()
 
     /** Remove every song but the current one from the queue, and turn off modes that add songs. */
     fun clearQueue() = controller.clearQueue()

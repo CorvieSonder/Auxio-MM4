@@ -201,6 +201,7 @@
     <string name="err_no_same_mood">No more songs of this mood!</string>
     <string name="msg_queue_mode_reset">New selection, queue mode turned off</string>
     <string name="lbl_every_other_shuffle">Random song in between</string>
+    <string name="lbl_spaced_shuffle">Spaced shuffle</string>
     <!-- Shown on songs that were added to the queue, automatically or by the user -->
     <string name="lbl_queue_added">Added</string>
     <string name="lbl_queue_save">Save queue</string>

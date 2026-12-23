@@ -52,6 +52,7 @@ fun QueueModeViewModel.openRepeatMenu(anchor: View) {
  */
 fun QueueModeViewModel.openShuffleMenu(anchor: View) {
     val between = everyOther.value
+    val isSpaced = spaced.value
     val activeMode = mode.value?.takeIf { it.replaces }
     val plain = !between && activeMode == null
     val modes =
@@ -63,7 +64,8 @@ fun QueueModeViewModel.openShuffleMenu(anchor: View) {
     anchor.showChoices(
         listOf(
             Choice(R.string.lbl_shuffle_off, plain && !isShuffled) { pickShuffle(false) },
-            Choice(R.string.lbl_shuffle, plain && isShuffled) { pickShuffle(true) },
+            Choice(R.string.lbl_shuffle, plain && isShuffled && !isSpaced) { pickShuffle(true) },
+            Choice(R.string.lbl_spaced_shuffle, plain && isSpaced) { pickSpaced() },
             Choice(R.string.lbl_every_other_shuffle, between) { pickEveryOther() },
         ) + modes,
     )
@@ -79,15 +81,21 @@ fun MaterialButton.showRepeat(repeatMode: RepeatMode, mode: QueueMode?) {
 }
 
 /**
- * Show whether shuffle, playing random songs in between or a [QueueMode] that replaces songs is on,
- * on a shuffle button.
+ * Show whether shuffle, spaced shuffle, playing random songs in between or a [QueueMode] that
+ * replaces songs is on, on a shuffle button.
  */
-fun MaterialButton.showShuffle(isShuffled: Boolean, everyOther: Boolean, mode: QueueMode?) {
+fun MaterialButton.showShuffle(
+    isShuffled: Boolean,
+    everyOther: Boolean,
+    spaced: Boolean,
+    mode: QueueMode?,
+) {
     val shown = mode?.takeIf { it.replaces }
     setIconResource(
         when {
             shown != null -> shown.icon
             everyOther -> R.drawable.ic_every_other_shuffle_24
+            spaced -> R.drawable.ic_spaced_shuffle_24
             else -> R.drawable.sel_shuffle_state_24
         },
     )

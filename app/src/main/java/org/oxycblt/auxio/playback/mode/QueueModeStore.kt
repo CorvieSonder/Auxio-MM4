@@ -53,6 +53,13 @@ class QueueModeStore @Inject constructor(@ApplicationContext private val context
             putBoolean(context.getString(R.string.set_key_every_other_shuffle), value)
         }
 
+    /** Whether the queue was shuffled with similar songs spread out. */
+    var spaced: Boolean
+        get() = preferences.getBoolean(context.getString(R.string.set_key_spaced_shuffle), false)
+        set(value) = preferences.edit {
+            putBoolean(context.getString(R.string.set_key_spaced_shuffle), value)
+        }
+
     /** Whether turning off random songs in between also removes the ones still to come. */
     val removeWhenOff: Boolean
         get() = preferences.getBoolean(context.getString(R.string.set_key_remove_every_other), true)

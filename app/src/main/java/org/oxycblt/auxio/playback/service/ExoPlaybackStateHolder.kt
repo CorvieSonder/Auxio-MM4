@@ -328,6 +328,13 @@ class ExoPlaybackStateHolder(
         deferSave()
     }
 
+    override fun shuffled(mapping: List<Int>) {
+        player.shuffleModeEnabled = true
+        player.setShuffleOrder(BetterShuffleOrder(mapping.toIntArray()))
+        playbackManager.ack(this, StateAck.QueueReordered)
+        deferSave()
+    }
+
     override fun next() {
         crossfade.cancel()
         // Replicate the old pseudo-circular queue behavior when no repeat option is implemented.

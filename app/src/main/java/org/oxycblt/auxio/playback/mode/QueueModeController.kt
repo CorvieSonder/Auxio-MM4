@@ -52,6 +52,12 @@ interface QueueModeController {
     /** Whether a random song is played between the songs of the queue. */
     val everyOther: StateFlow<Boolean>
 
+    /**
+     * Whether the queue is shuffled with similar songs spread out. Stays on below modes that are
+     * shown instead of it, like shuffle does.
+     */
+    val spaced: StateFlow<Boolean>
+
     /** The songs that were added to the current queue. */
     val added: StateFlow<AddedSongs>
 
@@ -87,6 +93,13 @@ interface QueueModeController {
      * @param shuffled Whether to shuffle the queue.
      */
     fun setShuffled(shuffled: Boolean)
+
+    /**
+     * Shuffle the songs of the queue with the ones of the same artist or album spread out, until
+     * the queue is shuffled in another way or something new is played. Stops the other kinds of
+     * shuffle.
+     */
+    fun shuffleSpaced()
 
     /** Turn off the active kind of shuffle, or toggle shuffle if there is none. */
     fun toggleShuffle()
@@ -181,6 +194,9 @@ constructor(
     override val everyOther: StateFlow<Boolean>
         field = MutableStateFlow(store.everyOther)
 
+    override val spaced: StateFlow<Boolean>
+        field = MutableStateFlow(store.spaced)
+
     override val added: StateFlow<AddedSongs>
         field = MutableStateFlow(store.added)
 
@@ -255,9 +271,25 @@ constructor(
             setEveryOther(false)
         }
         stopReplacing()
-        if (playbackManager.isShuffled != shuffled) {
+        if (playbackManager.isShuffled != shuffled || spaced.value) {
             playbackManager.shuffled(shuffled)
         }
+    }
+
+    override fun shuffleSpaced() {
+        if (everyOther.value) {
+            setEveryOther(false)
+        }
+        stopReplacing()
+        val rawQueue = playbackManager.rawQueue
+        if (rawQueue.heapIndex !in rawQueue.heap.indices) return
+        L.d("Spreading out ${rawQueue.heap.size} songs")
+        forgetUndo()
+        applying = true
+        playbackManager.shuffled(rawQueue.heap.spacedOrder(rawQueue.heapIndex))
+        applying = false
+        changeSpaced(true)
+        update()
     }
 
     override fun toggleShuffle() {
@@ -273,6 +305,7 @@ constructor(
     override fun clearQueue() {
         val mode = mode.value
         val everyOther = everyOther.value
+        val spaced = spaced.value
         val added = added.value
         job?.cancel()
         replaceJob?.cancel()
@@ -284,7 +317,7 @@ constructor(
         val rawQueue = playbackManager.clearQueue()
         // Set last, as the change to the queue drops what was cleared before.
         last = rawQueue?.let {
-            LastQueue(QueueUndo.CLEARED, it, mode, everyOther, added, seed, replaced)
+            LastQueue(QueueUndo.CLEARED, it, mode, everyOther, spaced, added, seed, replaced)
         }
     }
 
@@ -326,6 +359,7 @@ constructor(
         changeAdded(last.added)
         replaceQueue(last.rawQueue)
         changeModes(last.mode, last.everyOther)
+        changeSpaced(last.spaced)
         // The added songs are already back in place.
         interleaveDue = false
         restartDue = false
@@ -342,13 +376,14 @@ constructor(
         forgetUndo()
         job?.cancel()
         replaceJob?.cancel()
-        if (mode.value != null || everyOther.value) {
+        if (mode.value != null || everyOther.value || spaced.value) {
             message.put(QueueModeMessage.RESET)
         }
         mode.value = null
         store.mode = null
         everyOther.value = false
         store.everyOther = false
+        changeSpaced(false)
         restartDue = false
         changeReplaced(null)
         changeAdded(AddedSongs())
@@ -397,6 +432,7 @@ constructor(
     override fun onQueueReordered(queue: List<Song>, index: Int, isShuffled: Boolean) {
         forgetUndo()
         if (applying) return
+        changeSpaced(false)
         trackQueue(queue)
         update()
     }
@@ -408,6 +444,9 @@ constructor(
         isShuffled: Boolean,
     ) {
         forgetUndo()
+        if (!isShuffled) {
+            changeSpaced(false)
+        }
         trackQueue(queue)
         interleaveDue = true
         update()
@@ -514,6 +553,7 @@ constructor(
                 rawQueue,
                 this.mode.value,
                 everyOther.value,
+                spaced.value,
                 oldAdded,
                 oldSeed,
                 replaced,
@@ -528,6 +568,10 @@ constructor(
             },
         )
         changeModes(mode, false)
+        if (mode == null) {
+            // The new songs stay, and they are not spread out.
+            changeSpaced(false)
+        }
         interleaveDue = false
         restartDue = false
         val newUids = new.mapTo(mutableSetOf()) { it.uid }
@@ -640,6 +684,12 @@ constructor(
         changeAdded(current.filter { it in uids })
     }
 
+    private fun changeSpaced(new: Boolean) {
+        if (spaced.value == new) return
+        spaced.value = new
+        store.spaced = new
+    }
+
     private fun changeReplaced(new: ReplacedQueue?) {
         loadJob?.cancel()
         if (replaced == new) return
@@ -669,6 +719,7 @@ constructor(
         val rawQueue: RawQueue,
         val mode: QueueMode?,
         val everyOther: Boolean,
+        val spaced: Boolean,
         val added: AddedSongs,
         val seed: Music.UID?,
         val replaced: ReplacedQueue?,
