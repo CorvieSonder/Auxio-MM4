@@ -582,6 +582,7 @@ sealed interface PlaylistDecision {
             NEW,
             ADD,
             IMPORT,
+            /** The dialog takes the songs from the current queue, so none have to be given. */
             SAVE_QUEUE,
         }
     }

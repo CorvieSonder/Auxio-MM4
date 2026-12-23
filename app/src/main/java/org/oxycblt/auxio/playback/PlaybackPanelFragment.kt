@@ -44,7 +44,6 @@ import org.oxycblt.auxio.detail.DetailViewModel
 import org.oxycblt.auxio.home.HomeViewModel
 import org.oxycblt.auxio.list.ListViewModel
 import org.oxycblt.auxio.music.MusicViewModel
-import org.oxycblt.auxio.music.PlaylistDecision
 import org.oxycblt.auxio.music.delete.DeleteSongsDialog
 import org.oxycblt.auxio.music.mood.MoodEditDialog
 import org.oxycblt.auxio.music.rating.RatingDialog
@@ -359,11 +358,6 @@ class PlaybackPanelFragment :
             R.id.action_artist_details -> navigateToCurrentArtist()
             R.id.action_album_details -> navigateToCurrentAlbum()
             R.id.action_genre_details -> navigateToCurrentGenre()
-            R.id.action_save_queue ->
-                musicModel.createPlaylist(
-                    songs = playbackModel.queue,
-                    reason = PlaylistDecision.New.Reason.SAVE_QUEUE,
-                )
             R.id.action_settings -> homeModel.showSettings()
             R.id.action_rate ->
                 playbackModel.song.value?.let {

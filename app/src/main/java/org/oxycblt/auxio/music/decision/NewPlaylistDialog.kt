@@ -32,6 +32,7 @@ import org.oxycblt.auxio.R
 import org.oxycblt.auxio.databinding.DialogPlaylistNameBinding
 import org.oxycblt.auxio.music.MusicViewModel
 import org.oxycblt.auxio.music.PlaylistDecision
+import org.oxycblt.auxio.playback.PlaybackViewModel
 import org.oxycblt.auxio.ui.ViewBindingMaterialDialogFragment
 import org.oxycblt.auxio.util.collectImmediately
 import org.oxycblt.auxio.util.unlikelyToBeNull
@@ -46,6 +47,7 @@ import timber.log.Timber as L
 class NewPlaylistDialog : ViewBindingMaterialDialogFragment<DialogPlaylistNameBinding>() {
     private val musicModel: MusicViewModel by activityViewModels()
     private val pickerModel: PlaylistPickerViewModel by viewModels()
+    private val playbackModel: PlaybackViewModel by activityViewModels()
     // Information about what playlist to name for is initially within the navigation arguments
     // as UIDs, as that is the only safe way to parcel playlist information.
     private val args: NewPlaylistDialogArgs by navArgs()
@@ -101,9 +103,16 @@ class NewPlaylistDialog : ViewBindingMaterialDialogFragment<DialogPlaylistNameBi
 
         // --- VIEWMODEL SETUP ---
         musicModel.playlistDecision.consume()
+        val songUids =
+            if (args.reason == PlaylistDecision.New.Reason.SAVE_QUEUE) {
+                // Not passed as an argument, as a large queue would not fit into the saved state.
+                playbackModel.queue.map { it.uid }.toTypedArray()
+            } else {
+                args.songUids
+            }
         pickerModel.setPendingPlaylist(
             requireContext(),
-            args.songUids,
+            songUids,
             args.template,
             args.reason,
             args.parentUid,

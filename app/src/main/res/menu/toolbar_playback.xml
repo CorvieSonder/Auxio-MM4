@@ -39,11 +39,6 @@
         android:title="@string/lbl_rate"
         app:showAsAction="always" />
     <item
-        android:id="@+id/action_save_queue"
-        android:icon="@drawable/ic_save_24"
-        android:title="@string/lbl_save_queue"
-        app:showAsAction="always" />
-    <item
         android:id="@+id/action_settings"
         android:icon="@drawable/ic_config_24"
         android:title="@string/set_root_title"

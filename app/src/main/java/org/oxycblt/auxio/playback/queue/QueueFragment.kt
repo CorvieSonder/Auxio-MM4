@@ -34,6 +34,7 @@ import org.oxycblt.auxio.R
 import org.oxycblt.auxio.databinding.FragmentQueueBinding
 import org.oxycblt.auxio.list.EditClickListListener
 import org.oxycblt.auxio.music.MusicViewModel
+import org.oxycblt.auxio.music.PlaylistDecision
 import org.oxycblt.auxio.playback.PlaybackViewModel
 import org.oxycblt.auxio.playback.mode.QueueModeViewModel
 import org.oxycblt.auxio.ui.ViewBindingFragment
@@ -63,7 +64,7 @@ class QueueFragment : ViewBindingFragment<FragmentQueueBinding>(), EditClickList
 
         // --- UI SETUP ---
         binding.queueSave.setOnClickListener {
-            musicModel.createPlaylist(songs = queueModel.queue.value)
+            musicModel.createPlaylist(reason = PlaylistDecision.New.Reason.SAVE_QUEUE)
         }
         binding.queueClear.setOnClickListener { queueModeModel.clearQueue() }
         binding.queueRecycler.apply {
