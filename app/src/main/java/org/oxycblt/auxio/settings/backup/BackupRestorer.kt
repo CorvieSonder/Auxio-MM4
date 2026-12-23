@@ -45,6 +45,10 @@ object BackupRestorer {
         try {
             val databases = File(staging, BackupFormat.DB_DIR)
             val hasQueue = File(databases, BackupFormat.QUEUE_DATABASE).isFile
+            if (hasQueue) {
+                // The one of this device does not belong to the restored queue.
+                context.deleteDatabase(BackupFormat.REPLACED_QUEUE_DATABASE)
+            }
             applyDatabases(context, databases)
             applyPrefs(context, File(staging, BackupFormat.PREFS), hasQueue)
         } finally {

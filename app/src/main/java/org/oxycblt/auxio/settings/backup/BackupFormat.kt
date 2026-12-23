@@ -47,6 +47,12 @@ object BackupFormat {
     const val QUEUE_DATABASE = "playback_persistence.db"
 
     /**
+     * The database that holds the queue that a queue mode replaced. Only makes sense with
+     * [QUEUE_DATABASE], and backups from older versions do not have it.
+     */
+    const val REPLACED_QUEUE_DATABASE = "replaced_queue.db"
+
+    /**
      * Databases that are not backed up: the music cache is rebuilt by a scan, and the resume
      * positions belong to the device they were made on.
      */
@@ -57,6 +63,9 @@ object BackupFormat {
         setOf(
             "auxio_queue_mode",
             "auxio_every_other_shuffle",
+            "auxio_spaced_shuffle",
+            "auxio_queue_seed",
+            "auxio_queue_mixed",
             "auxio_queue_extended",
             "auxio_queue_interleaved",
             "auxio_queue_queued",
