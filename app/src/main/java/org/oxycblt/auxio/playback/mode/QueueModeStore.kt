@@ -67,6 +67,16 @@ class QueueModeStore @Inject constructor(@ApplicationContext private val context
             putString(context.getString(R.string.set_key_queue_seed), value?.toString())
         }
 
+    /** The genres and moods that [QueueMode.DECADE_SHUFFLE] never adds songs of. */
+    var decadeExcluded: Set<Music.UID>
+        get() = readUids(R.string.set_key_decade_exclude)
+        set(value) = preferences.edit {
+            putStringSet(
+                context.getString(R.string.set_key_decade_exclude),
+                value.mapTo(mutableSetOf()) { it.toString() },
+            )
+        }
+
     /** The songs that were added to the queue. */
     var added: AddedSongs
         get() =

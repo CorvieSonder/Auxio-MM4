@@ -49,6 +49,11 @@
             app:summary="@string/set_remove_every_other_desc"
             app:title="@string/set_remove_every_other" />
 
+        <org.oxycblt.auxio.settings.ui.WrappedDialogPreference
+            app:key="@string/set_key_decade_exclude"
+            app:summary="@string/set_decade_exclude_desc"
+            app:title="@string/set_decade_exclude" />
+
         <SwitchPreferenceCompat
             app:defaultValue="true"
             app:key="@string/set_key_keep_shuffle"

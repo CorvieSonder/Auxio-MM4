@@ -172,7 +172,6 @@ class PlaybackBarFragment : ViewBindingFragment<FragmentPlaybackBarBinding>() {
                 L.d("Using shuffle action")
                 binding.playbackSecondaryAction.apply {
                     if (tag != actionMode) {
-                        contentDescription = getString(R.string.desc_shuffle)
                         setOnClickListener { queueModeModel.toggleShuffle() }
                         setOnLongClickListener {
                             queueModeModel.openShuffleMenu(it)
@@ -180,7 +179,11 @@ class PlaybackBarFragment : ViewBindingFragment<FragmentPlaybackBarBinding>() {
                         }
                         tag = actionMode
                     }
-                    showShuffle(isShuffled, queueModeModel.everyOther.value)
+                    showShuffle(
+                        isShuffled,
+                        queueModeModel.everyOther.value,
+                        queueModeModel.mode.value,
+                    )
                 }
             }
         }

@@ -292,6 +292,10 @@
     <string name="set_behavior">Behavior</string>
     <string name="set_remove_every_other">Remove random songs when turned off</string>
     <string name="set_remove_every_other_desc">When turning off \"Random song in between\", remove its songs that are still to come</string>
+    <string name="set_decade_exclude">Exclude from decade shuffle</string>
+    <string name="set_decade_exclude_desc">Never add songs with these genres or moods</string>
+    <!-- A mood in a list that also has genres -->
+    <string name="fmt_mood_choice">Mood: %s</string>
     <string name="set_play_in_list_with">When playing from the library</string>
     <string name="set_play_in_parent_with">When playing from item details</string>
     <string name="set_play_tag_results">Play all genre or mood search results</string>

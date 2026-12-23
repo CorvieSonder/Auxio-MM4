@@ -54,6 +54,9 @@
         <action
             android:id="@+id/tab_settings"
             app:destination="@id/tab_dialog" />
+        <action
+            android:id="@+id/decade_exclude_settings"
+            app:destination="@id/decade_exclude_dialog" />
     </fragment>
 
     <fragment
@@ -79,6 +82,11 @@
         android:name="org.oxycblt.auxio.ui.accent.AccentCustomizeDialog"
         android:label="accent_dialog"
         tools:layout="@layout/dialog_accent" />
+    <dialog
+        android:id="@+id/decade_exclude_dialog"
+        android:name="org.oxycblt.auxio.playback.mode.DecadeExcludeDialog"
+        android:label="decade_exclude_dialog"
+        tools:layout="@layout/dialog_tag_filter" />
     <dialog
         android:id="@+id/tab_dialog"
         android:name="org.oxycblt.auxio.home.tabs.TabCustomizeDialog"

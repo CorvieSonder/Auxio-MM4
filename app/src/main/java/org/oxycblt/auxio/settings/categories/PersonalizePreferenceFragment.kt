@@ -35,6 +35,10 @@ class PersonalizePreferenceFragment : BasePreferenceFragment(R.xml.preferences_p
         if (preference.key == getString(R.string.set_key_home_tabs)) {
             L.d("Navigating to home tab dialog")
             findNavController().navigateSafe(PersonalizePreferenceFragmentDirections.tabSettings())
+        } else if (preference.key == getString(R.string.set_key_decade_exclude)) {
+            L.d("Navigating to decade shuffle dialog")
+            findNavController()
+                .navigateSafe(PersonalizePreferenceFragmentDirections.decadeExcludeSettings())
         }
     }
 }
