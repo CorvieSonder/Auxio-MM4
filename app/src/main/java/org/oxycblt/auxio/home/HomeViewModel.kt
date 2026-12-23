@@ -190,6 +190,9 @@ constructor(
     var currentTabTypes = homeGenerator.tabs()
         private set
 
+    // The tab from before a restart, if it is only shown once the library has loaded.
+    private var waitingTab = lastPageStore.tab?.takeIf { it !in currentTabTypes }
+
     private val _currentTabType =
         MutableStateFlow(lastPageStore.tab?.takeIf { it in currentTabTypes } ?: currentTabTypes[0])
     /** The [MusicType] of the currently shown [Tab]. */
@@ -277,6 +280,11 @@ constructor(
 
     override fun invalidateTabs() {
         currentTabTypes = homeGenerator.tabs()
+        val tab = waitingTab ?: _currentTabType.value
+        if (tab in currentTabTypes) {
+            _currentTabType.value = tab
+            waitingTab = null
+        }
         recreateTabs.put(Unit)
     }
 
@@ -368,8 +376,12 @@ constructor(
      */
     fun synchronizeTabPosition(pagerPos: Int) {
         L.d("Updating current tab to ${currentTabTypes[pagerPos]}")
-        _currentTabType.value = currentTabTypes[pagerPos]
-        lastPageStore.tab = currentTabTypes[pagerPos]
+        val type = currentTabTypes[pagerPos]
+        // The first tab is shown while waiting, so only another one can be picked by the user.
+        if (waitingTab != null && type == _currentTabType.value) return
+        waitingTab = null
+        _currentTabType.value = type
+        lastPageStore.tab = type
     }
 
     /**
