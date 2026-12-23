@@ -150,6 +150,13 @@ interface PlaybackStateHolder {
     fun shuffled(shuffled: Boolean)
 
     /**
+     * Shuffle the queue in a given order.
+     *
+     * @param mapping The indices of the unshuffled queue, in the order to play them in.
+     */
+    fun shuffled(mapping: List<Int>)
+
+    /**
      * Handle a deferred playback action.
      *
      * @param action The action to handle.

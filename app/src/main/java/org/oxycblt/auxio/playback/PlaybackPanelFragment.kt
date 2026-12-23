@@ -204,6 +204,13 @@ class PlaybackPanelFragment :
             queueModeModel.mode,
             ::updateShuffled,
         )
+        collectImmediately(queueModeModel.spaced) {
+            updateShuffled(
+                playbackModel.isShuffled.value,
+                queueModeModel.everyOther.value,
+                queueModeModel.mode.value,
+            )
+        }
         collectImmediately(playbackModel.pagerQueue, ::updatePager)
     }
 
@@ -317,7 +324,9 @@ class PlaybackPanelFragment :
     }
 
     private fun updateShuffled(isShuffled: Boolean, everyOther: Boolean, mode: QueueMode?) {
-        requireBinding().playbackShuffle.showShuffle(isShuffled, everyOther, mode)
+        requireBinding()
+            .playbackShuffle
+            .showShuffle(isShuffled, everyOther, queueModeModel.spaced.value, mode)
     }
 
     private fun updatePager(queue: PagerQueue) {

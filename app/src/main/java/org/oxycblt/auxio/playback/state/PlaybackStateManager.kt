@@ -212,6 +212,13 @@ interface PlaybackStateManager {
     fun shuffled(shuffled: Boolean)
 
     /**
+     * Shuffle this instance in a given order.
+     *
+     * @param mapping The indices of the unshuffled queue, in the order to play them in.
+     */
+    fun shuffled(mapping: List<Int>)
+
+    /**
      * Acknowledges that an event has happened that modified the state held by the current
      * [PlaybackStateHolder].
      *
@@ -589,6 +596,17 @@ class PlaybackStateManagerImpl @Inject constructor() : PlaybackStateManager {
         val stateHolder = stateHolder ?: return
         L.d("Reordering queue [shuffled=$shuffled]")
         stateHolder.shuffled(shuffled)
+    }
+
+    @Synchronized
+    override fun shuffled(mapping: List<Int>) {
+        val stateHolder = stateHolder ?: return
+        if (mapping.size != stateMirror.rawQueue.heap.size) {
+            L.w("Order does not fit the queue, not shuffling it")
+            return
+        }
+        L.d("Shuffling queue in a given order")
+        stateHolder.shuffled(mapping)
     }
 
     // --- INTERNAL PLAYER FUNCTIONS ---

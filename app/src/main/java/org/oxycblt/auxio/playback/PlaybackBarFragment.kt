@@ -88,7 +88,11 @@ class PlaybackBarFragment : ViewBindingFragment<FragmentPlaybackBarBinding>() {
             ::updateBarAction,
         )
         collectImmediately(queueModeModel.message.flow, ::handleQueueModeMessage)
-        collectImmediately(queueModeModel.mode, queueModeModel.everyOther) { _, _ ->
+        collectImmediately(
+            queueModeModel.mode,
+            queueModeModel.everyOther,
+            queueModeModel.spaced,
+        ) { _, _, _ ->
             updateBarAction(
                 playbackModel.currentBarAction.value,
                 playbackModel.repeatMode.value,
@@ -182,6 +186,7 @@ class PlaybackBarFragment : ViewBindingFragment<FragmentPlaybackBarBinding>() {
                     showShuffle(
                         isShuffled,
                         queueModeModel.everyOther.value,
+                        queueModeModel.spaced.value,
                         queueModeModel.mode.value,
                     )
                 }
