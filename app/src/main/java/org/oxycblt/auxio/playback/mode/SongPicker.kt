@@ -32,12 +32,14 @@ import org.oxycblt.musikr.tag.Name
  * @param seed The [Song] that the picked songs should be similar to.
  * @param exclude The songs that must not be picked.
  * @param count How many songs to pick. Fewer are returned if not enough songs match.
+ * @param excludeTags The genres and moods that [QueueMode.DECADE_SHUFFLE] must not pick songs of.
  */
 fun Collection<Song>.pickSimilar(
     mode: QueueMode,
     seed: Song,
     exclude: Set<Music.UID>,
     count: Int,
+    excludeTags: Set<Music.UID> = emptySet(),
 ): List<Song> =
     when (mode) {
         QueueMode.EXTEND_BY_GENRE -> sharing(seed) { song -> song.genres.knownUids() }
@@ -45,7 +47,8 @@ fun Collection<Song>.pickSimilar(
         QueueMode.EXTEND_RANDOMLY -> this
         QueueMode.DECADE_SHUFFLE -> {
             val decade = seed.decade
-            if (decade != null) filter { it.decade == decade } else emptyList()
+            if (decade != null) filter { it.decade == decade && !it.hasAny(excludeTags) }
+            else emptyList()
         }
         QueueMode.MOOD_SHUFFLE -> sharing(seed) { song -> song.moods.knownUids() }
         QueueMode.END_AFTER_SONG -> emptyList()
@@ -80,6 +83,9 @@ fun QueueMode.fits(song: Song) =
         QueueMode.MOOD_SHUFFLE -> song.moods.knownUids().isNotEmpty()
         else -> true
     }
+
+private fun Song.hasAny(tags: Set<Music.UID>) =
+    tags.isNotEmpty() && (genres.any { it.uid in tags } || moods.any { it.uid in tags })
 
 private val Song.decade: Int?
     get() = date?.let { it.year / 10 }

@@ -75,6 +75,7 @@
     <string name="set_key_queue_interleaved" translatable="false">auxio_queue_interleaved</string>
     <string name="set_key_queue_queued" translatable="false">auxio_queue_queued</string>
     <string name="set_key_remove_every_other" translatable="false">auxio_remove_every_other</string>
+    <string name="set_key_decade_exclude" translatable="false">auxio_decade_exclude</string>
 
     <string name="set_key_task_exit" translatable="false">auxio_task_exit</string>
 

@@ -57,7 +57,7 @@ constructor(
 
     /** Turn the active [QueueMode] off, or go to the next [RepeatMode] if there is none. */
     fun toggleRepeat() {
-        if (mode.value != null) {
+        if (mode.value?.replaces == false) {
             controller.setMode(null)
         } else {
             playbackManager.repeatMode(playbackManager.repeatMode.increment())
@@ -67,9 +67,11 @@ constructor(
     /** Activate a [QueueMode]. */
     fun pick(mode: QueueMode) = controller.setMode(mode)
 
-    /** Change the [RepeatMode], turning the active [QueueMode] off. */
+    /** Change the [RepeatMode], turning the active [QueueMode] off unless it replaces songs. */
     fun pick(repeatMode: RepeatMode) {
-        controller.setMode(null)
+        if (mode.value?.replaces == false) {
+            controller.setMode(null)
+        }
         playbackManager.repeatMode(repeatMode)
     }
 
@@ -77,7 +79,7 @@ constructor(
     val isShuffled: Boolean
         get() = playbackManager.isShuffled
 
-    /** Stop playing random songs in between, or toggle shuffle if that is not active. */
+    /** Turn off the active kind of shuffle, or toggle shuffle if there is none. */
     fun toggleShuffle() = controller.toggleShuffle()
 
     /** Turn shuffle on or off, and stop playing random songs in between. */

@@ -51,8 +51,8 @@ enum class QueueModeMessage(@StringRes val text: Int) {
 }
 
 /**
- * What happens as the queue plays, beyond repeating. Only one can be active at a time, and none can
- * be active while repeating.
+ * What happens as the queue plays, beyond repeating. Only one can be active at a time. Modes that
+ * replace songs are a kind of shuffle, the others cannot be active while repeating.
  *
  * @param title The name of the mode.
  * @param icon The icon of the mode, shown in place of the repeat icon.

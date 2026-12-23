@@ -59,3 +59,23 @@ fun RawQueue.replaceUpcoming(songs: List<Song>, keep: (Song) -> Boolean): RawQue
         moved.getValue(heapIndex),
     )
 }
+
+/**
+ * Add songs to the end of the queue, and keep the order that songs had in another queue for when
+ * shuffle is turned off.
+ *
+ * @param songs The songs to add.
+ * @param original The queue to take the unshuffled order from. Songs that it does not have go last.
+ * @return The new queue.
+ */
+fun RawQueue.append(songs: List<Song>, original: RawQueue): RawQueue {
+    if (!isShuffled) {
+        return RawQueue(heap + songs, emptyList(), heapIndex)
+    }
+    val positions = original.heap.withIndex().associate { (at, song) -> song.uid to at }
+    val queue = resolveSongs() + songs
+    val order = queue.indices.sortedBy { positions[queue[it].uid] ?: Int.MAX_VALUE }
+    val mapping = IntArray(queue.size)
+    order.forEachIndexed { at, i -> mapping[i] = at }
+    return RawQueue(order.map { queue[it] }, mapping.toList(), mapping[resolveIndex()])
+}

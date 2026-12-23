@@ -256,7 +256,12 @@ class PlaybackPanelFragment :
         collectImmediately(playbackModel.positionDs, ::updatePosition)
         collectImmediately(playbackModel.repeatMode, queueModeModel.mode, ::updateRepeat)
         collectImmediately(playbackModel.isPlaying, ::updatePlaying)
-        collectImmediately(playbackModel.isShuffled, queueModeModel.everyOther, ::updateShuffled)
+        collectImmediately(
+            playbackModel.isShuffled,
+            queueModeModel.everyOther,
+            queueModeModel.mode,
+            ::updateShuffled,
+        )
         collectImmediately(playbackModel.pagerQueue, ::updatePager)
         collectImmediately(sleepTimer.state, ::updateSleepTimer)
         ratingRepository.addListener(this)
@@ -510,8 +515,8 @@ class PlaybackPanelFragment :
         requireBinding().playbackSeekBar?.setWaveEnabled(isPlaying)
     }
 
-    private fun updateShuffled(isShuffled: Boolean, everyOther: Boolean) {
-        requireBinding().playbackShuffle.showShuffle(isShuffled, everyOther)
+    private fun updateShuffled(isShuffled: Boolean, everyOther: Boolean, mode: QueueMode?) {
+        requireBinding().playbackShuffle.showShuffle(isShuffled, everyOther, mode)
     }
 
     private fun updatePager(queue: PagerQueue) {

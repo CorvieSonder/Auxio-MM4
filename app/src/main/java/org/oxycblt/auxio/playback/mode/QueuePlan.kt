@@ -56,6 +56,7 @@ class QueuePlanner(
     private val index: Int,
     private val added: AddedSongs,
     private val seed: Song?,
+    private val decadeExcluded: Set<Music.UID>,
 ) {
     /**
      * Plan a change.
@@ -142,7 +143,9 @@ class QueuePlanner(
         if (!now && songs.lastIndex - index > MIN_LEFT) return null
         val exclude = songs.mapTo(mutableSetOf()) { it.uid }
         if (mode.replaces) {
-            return seed?.let { library.pickSimilar(mode, it, exclude, BATCH) }.orEmpty()
+            return seed
+                ?.let { library.pickSimilar(mode, it, exclude, BATCH, decadeExcluded) }
+                .orEmpty()
         }
         // Go by the last song that no mode added, so that the added songs do not drift away from
         // what the user picked.

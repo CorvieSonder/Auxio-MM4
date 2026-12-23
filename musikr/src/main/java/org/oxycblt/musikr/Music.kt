@@ -242,14 +242,8 @@ sealed interface Music {
                             else -> return null
                         }
                     val microItem =
-                        when (uid.getOrNull(2)) {
-                            Item.SONG.microNamespace -> Item.SONG
-                            Item.ALBUM.microNamespace -> Item.ALBUM
-                            Item.ARTIST.microNamespace -> Item.ARTIST
-                            Item.GENRE.microNamespace -> Item.GENRE
-                            Item.PLAYLIST.microNamespace -> Item.PLAYLIST
-                            else -> return null
-                        }
+                        Item.entries.firstOrNull { it.microNamespace == uid.getOrNull(2) }
+                            ?: return null
                     if (uid.length < 4) {
                         // not quite sure if substring will error on malformed uids
                         return null

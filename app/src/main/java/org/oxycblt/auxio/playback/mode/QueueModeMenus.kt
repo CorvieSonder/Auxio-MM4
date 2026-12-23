@@ -25,17 +25,23 @@ import org.oxycblt.auxio.R
 import org.oxycblt.auxio.playback.state.RepeatMode
 
 /**
- * Show the menu of a repeat button, with every [RepeatMode] and [QueueMode].
+ * Show the menu of a repeat button, with every [RepeatMode] and the [QueueMode]s that do not
+ * replace songs.
  *
  * @param anchor The button to show the menu at.
  */
 fun QueueModeViewModel.openRepeatMenu(anchor: View) {
-    val activeMode = mode.value
+    val activeMode = mode.value?.takeUnless { it.replaces }
     val repeats =
         RepeatMode.entries.map {
             Choice(it.title, activeMode == null && it == repeatMode) { pick(it) }
         }
-    val modes = QueueMode.entries.map { Choice(it.title, it == activeMode) { pick(it) } }
+    val modes =
+        QueueMode.entries
+            .filter { !it.replaces }
+            .map {
+                Choice(it.title, it == activeMode) { pick(it) }
+            }
     anchor.showChoices(repeats + modes)
 }
 
@@ -46,29 +52,47 @@ fun QueueModeViewModel.openRepeatMenu(anchor: View) {
  */
 fun QueueModeViewModel.openShuffleMenu(anchor: View) {
     val between = everyOther.value
+    val activeMode = mode.value?.takeIf { it.replaces }
+    val plain = !between && activeMode == null
+    val modes =
+        QueueMode.entries
+            .filter { it.replaces }
+            .map {
+                Choice(it.title, it == activeMode) { pick(it) }
+            }
     anchor.showChoices(
         listOf(
-            Choice(R.string.lbl_shuffle_off, !between && !isShuffled) { pickShuffle(false) },
-            Choice(R.string.lbl_shuffle, !between && isShuffled) { pickShuffle(true) },
+            Choice(R.string.lbl_shuffle_off, plain && !isShuffled) { pickShuffle(false) },
+            Choice(R.string.lbl_shuffle, plain && isShuffled) { pickShuffle(true) },
             Choice(R.string.lbl_every_other_shuffle, between) { pickEveryOther() },
-        ),
+        ) + modes,
     )
 }
 
 /** Show the active [RepeatMode] or [QueueMode] on a repeat button. */
 fun MaterialButton.showRepeat(repeatMode: RepeatMode, mode: QueueMode?) {
-    setIconResource(mode?.icon ?: repeatMode.icon)
-    isChecked = mode != null || repeatMode != RepeatMode.NONE
+    val shown = mode?.takeUnless { it.replaces }
+    setIconResource(shown?.icon ?: repeatMode.icon)
+    isChecked = shown != null || repeatMode != RepeatMode.NONE
     contentDescription =
-        mode?.let { context.getString(it.title) } ?: context.getString(R.string.desc_change_repeat)
+        shown?.let { context.getString(it.title) } ?: context.getString(R.string.desc_change_repeat)
 }
 
-/** Show whether shuffle and playing random songs in between are on, on a shuffle button. */
-fun MaterialButton.showShuffle(isShuffled: Boolean, everyOther: Boolean) {
+/**
+ * Show whether shuffle, playing random songs in between or a [QueueMode] that replaces songs is on,
+ * on a shuffle button.
+ */
+fun MaterialButton.showShuffle(isShuffled: Boolean, everyOther: Boolean, mode: QueueMode?) {
+    val shown = mode?.takeIf { it.replaces }
     setIconResource(
-        if (everyOther) R.drawable.ic_every_other_shuffle_24 else R.drawable.sel_shuffle_state_24,
+        when {
+            shown != null -> shown.icon
+            everyOther -> R.drawable.ic_every_other_shuffle_24
+            else -> R.drawable.sel_shuffle_state_24
+        },
     )
-    isChecked = isShuffled || everyOther
+    isChecked = isShuffled || everyOther || shown != null
+    contentDescription = context.getString(shown?.title ?: R.string.desc_shuffle)
 }
 
 private val RepeatMode.title: Int
