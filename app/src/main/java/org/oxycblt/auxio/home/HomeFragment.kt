@@ -276,10 +276,13 @@ class HomeFragment : SelectionFragment<FragmentHomeBinding>() {
         if (recreate == null) return
         val binding = requireBinding()
         L.d("Recreating ViewPager")
+        // Stay on the same tab if it is still there.
+        val position = homeModel.currentTabPosition
         // Move back to position zero, as there must be a tab there.
         binding.homePager.currentItem = 0
         // Make sure tabs are set up to also follow the new ViewPager configuration.
         setupPager(binding)
+        binding.homePager.setCurrentItem(position, false)
         homeModel.recreateTabs.consume()
     }
 
