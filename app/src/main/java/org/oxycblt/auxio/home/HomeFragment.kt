@@ -189,6 +189,8 @@ class HomeFragment : SelectionFragment<FragmentHomeBinding>() {
         // Further initialization must be done in the function that also handles
         // re-creating the ViewPager.
         setupPager(binding)
+        // Start on the last used tab.
+        binding.homePager.setCurrentItem(homeModel.currentTabPosition, false)
 
         // --- VIEWMODEL SETUP ---
         collect(homeModel.recreateTabs.flow, ::handleRecreate)

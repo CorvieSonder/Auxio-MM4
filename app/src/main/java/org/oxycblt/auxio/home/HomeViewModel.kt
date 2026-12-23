@@ -23,6 +23,7 @@ import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import org.oxycblt.auxio.home.reopen.LastPageStore
 import org.oxycblt.auxio.home.tabs.Tab
 import org.oxycblt.auxio.list.ListSettings
 import org.oxycblt.auxio.list.adapter.UpdateInstructions
@@ -55,6 +56,7 @@ class HomeViewModel
 constructor(
     private val listSettings: ListSettings,
     private val playbackSettings: PlaybackSettings,
+    private val lastPageStore: LastPageStore,
     homeGeneratorFactory: HomeGenerator.Factory,
 ) : ViewModel(), HomeGenerator.Invalidator {
     /** A list of [Song]s, sorted by the preferred [Sort], to be shown in the home view. */
@@ -188,9 +190,13 @@ constructor(
     var currentTabTypes = homeGenerator.tabs()
         private set
 
-    private val _currentTabType = MutableStateFlow(currentTabTypes[0])
+    private val _currentTabType =
+        MutableStateFlow(lastPageStore.tab?.takeIf { it in currentTabTypes } ?: currentTabTypes[0])
     /** The [MusicType] of the currently shown [Tab]. */
     val currentTabType: StateFlow<MusicType> = _currentTabType
+    /** The position of [currentTabType] in [currentTabTypes]. */
+    val currentTabPosition: Int
+        get() = currentTabTypes.indexOf(currentTabType.value).coerceAtLeast(0)
 
     /**
      * A marker to re-create all library tabs, usually initiated by a settings change. When this
@@ -363,6 +369,7 @@ constructor(
     fun synchronizeTabPosition(pagerPos: Int) {
         L.d("Updating current tab to ${currentTabTypes[pagerPos]}")
         _currentTabType.value = currentTabTypes[pagerPos]
+        lastPageStore.tab = currentTabTypes[pagerPos]
     }
 
     /**

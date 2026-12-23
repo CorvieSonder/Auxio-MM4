@@ -49,6 +49,9 @@ import org.oxycblt.auxio.detail.DetailViewModel
 import org.oxycblt.auxio.detail.Show
 import org.oxycblt.auxio.home.HomeViewModel
 import org.oxycblt.auxio.home.Outer
+import org.oxycblt.auxio.home.reopen.LastPage
+import org.oxycblt.auxio.home.reopen.LastPageNavigator
+import org.oxycblt.auxio.home.reopen.LastPageViewModel
 import org.oxycblt.auxio.list.ListViewModel
 import org.oxycblt.auxio.music.IndexingState
 import org.oxycblt.auxio.music.MusicType
@@ -94,11 +97,13 @@ class MainFragment :
     private val playbackModel: PlaybackViewModel by activityViewModels()
     private val folderModel: PlaylistFolderViewModel by activityViewModels()
     private val lyricsModel: LyricsViewModel by activityViewModels()
+    private val lastPageModel: LastPageViewModel by activityViewModels()
     private var sheetBackCallback: SheetBackPressedCallback? = null
     private var detailBackCallback: DetailBackPressedCallback? = null
     private var selectionBackCallback: SelectionBackPressedCallback? = null
     private var speedDialBackCallback: SpeedDialBackPressedCallback? = null
     private var navigationListener: DialogAwareNavigationListener? = null
+    private var lastPageNavigator: LastPageNavigator? = null
     private var lastInsets: WindowInsets? = null
     private var elevationNormal = 0f
     private var normalCornerSize = 0f
@@ -144,6 +149,7 @@ class MainFragment :
         speedDialBackCallback = SpeedDialBackPressedCallback()
 
         navigationListener = DialogAwareNavigationListener(::onExploreNavigate)
+        lastPageNavigator = LastPageNavigator(lastPageModel)
 
         // --- UI SETUP ---
         val context = requireActivity()
@@ -238,6 +244,7 @@ class MainFragment :
         collectImmediately(playbackModel.song, ::updateSong)
         collectImmediately(playbackModel.openPanel.flow, ::handlePanel)
         setupPlaylistFolders(folderModel)
+        collect(lastPageModel.reopen, ::handleReopen)
     }
 
     override fun onStart() {
@@ -247,6 +254,9 @@ class MainFragment :
         // so handle that by resetting the flag.
         requireNotNull(navigationListener) { "NavigationListener was not available" }
             .attach(binding.exploreNavHost.findNavController())
+        binding.exploreNavHost
+            .findNavController()
+            .addOnDestinationChangedListener(requireNotNull(lastPageNavigator))
         // Listener could still reasonably fire even if we clear the binding, attach/detach
         // our pre-draw listener our listener in onStart/onStop respectively.
         binding.playbackSheet.viewTreeObserver.addOnPreDrawListener(this@MainFragment)
@@ -270,6 +280,9 @@ class MainFragment :
         val binding = requireBinding()
         requireNotNull(navigationListener) { "NavigationListener was not available" }
             .release(binding.exploreNavHost.findNavController())
+        binding.exploreNavHost
+            .findNavController()
+            .removeOnDestinationChangedListener(requireNotNull(lastPageNavigator))
         binding.playbackSheet.viewTreeObserver.removeOnPreDrawListener(this)
     }
 
@@ -280,6 +293,7 @@ class MainFragment :
         detailBackCallback = null
         selectionBackCallback = null
         navigationListener = null
+        lastPageNavigator = null
         binding.homeNewPlaylistFab.setChangeListener(null)
         binding.homeNewPlaylistFab.setOnActionSelectedListener(null)
     }
@@ -573,6 +587,12 @@ class MainFragment :
         val binding = requireBinding()
         binding.mainScrim.isInvisible = !open
         binding.sheetScrim.isInvisible = !open
+    }
+
+    private fun handleReopen(page: LastPage?) {
+        if (page == null) return
+        requireNotNull(lastPageNavigator)
+            .reopen(requireBinding().exploreNavHost.findNavController(), page)
     }
 
     private fun handleShow(show: Show?) {
