@@ -18,10 +18,12 @@
  
 package org.oxycblt.auxio.music.genre
 
+import dagger.Lazy
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import org.oxycblt.auxio.music.write.TagFileWriter
 import org.oxycblt.musikr.Music
 import org.oxycblt.musikr.Song
 
@@ -51,7 +53,10 @@ interface GenreRepository {
 }
 
 @Singleton
-class GenreRepositoryImpl @Inject constructor(private val genreDao: GenreDao) : GenreRepository {
+class GenreRepositoryImpl
+@Inject
+constructor(private val genreDao: GenreDao, private val tagFileWriter: Lazy<TagFileWriter>) :
+    GenreRepository {
     private val mutex = Mutex()
     @Volatile private var cached: Map<Music.UID, List<String>>? = null
 
@@ -75,6 +80,7 @@ class GenreRepositoryImpl @Inject constructor(private val genreDao: GenreDao) : 
                 },
             )
             current.putAll(edited)
+            tagFileWriter.get().flush()
         }
         current.also { cached = it }
     }

@@ -45,6 +45,15 @@ interface GenreDao {
 
     @Query("DELETE FROM EditedGenres WHERE songUid IN (:songUids)")
     suspend fun delete(songUids: List<Music.UID>)
+
+    @Query("SELECT * FROM EditedGenres WHERE fileWritten = 0")
+    suspend fun getUnwritten(): List<EditedGenres>
+
+    /** Mark an edit as written, unless it changed after [changedMs]. */
+    @Query(
+        "UPDATE EditedGenres SET fileWritten = 1 WHERE songUid = :songUid AND changedMs = :changedMs",
+    )
+    suspend fun markWritten(songUid: Music.UID, changedMs: Long)
 }
 
 /**

@@ -34,6 +34,7 @@ import org.oxycblt.auxio.R
 import org.oxycblt.auxio.databinding.DialogGenreEditBinding
 import org.oxycblt.auxio.music.MusicRepository
 import org.oxycblt.auxio.music.MusicViewModel
+import org.oxycblt.auxio.music.write.TagWriteSettings
 import org.oxycblt.auxio.ui.ViewBindingMaterialDialogFragment
 import org.oxycblt.musikr.Music
 import org.oxycblt.musikr.Song
@@ -41,12 +42,14 @@ import org.oxycblt.musikr.tag.Name
 
 /**
  * A [ViewBindingMaterialDialogFragment] that adds and removes genres on one or more [Song]s. The
- * genres are kept in the app, the audio files are not changed. Use [from] to create an instance.
+ * genres are kept in the app, and only written into the audio files if that is turned on. Use
+ * [from] to create an instance.
  */
 @AndroidEntryPoint
 class GenreEditDialog : ViewBindingMaterialDialogFragment<DialogGenreEditBinding>() {
     @Inject lateinit var musicRepository: MusicRepository
     @Inject lateinit var genreRepository: GenreRepository
+    @Inject lateinit var tagWriteSettings: TagWriteSettings
     private val musicModel: MusicViewModel by activityViewModels()
 
     /** The chosen state of each genre shown, in the order shown. */
@@ -84,6 +87,8 @@ class GenreEditDialog : ViewBindingMaterialDialogFragment<DialogGenreEditBinding
             dismiss()
             return
         }
+        binding.genreWriteNote.isVisible = tagWriteSettings.writeToFiles
+
         val counts = mutableMapOf<String, Int>()
         val names = mutableMapOf<String, String>()
         for (genre in musicRepository.library?.genres.orEmpty()) {

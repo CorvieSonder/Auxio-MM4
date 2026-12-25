@@ -47,6 +47,12 @@ struct TxxxEdit {
     TagLib::String value;
 };
 
+struct TextEdit {
+    TagLib::ByteVector frameId;
+    bool remove;
+    TagLib::String value;
+};
+
 TagLib::String toTagLibString(JNIEnv *env, jstring jString) {
     const char *chars = env->GetStringUTFChars(jString, nullptr);
     TagLib::String result(chars, TagLib::String::UTF8);
@@ -140,8 +146,23 @@ void applyTxxx(TagLib::ID3v2::Tag *tag, const TxxxEdit &edit) {
     tag->addFrame(frame);
 }
 
+void applyText(TagLib::ID3v2::Tag *tag, const TextEdit &edit) {
+    tag->removeFrames(edit.frameId);
+    if (edit.remove) {
+        return;
+    }
+    auto encoding =
+            edit.value.isLatin1() ?
+                    TagLib::String::Latin1 : TagLib::String::UTF16;
+    auto *frame = new TagLib::ID3v2::TextIdentificationFrame(edit.frameId,
+            encoding);
+    frame->setText(edit.value);
+    tag->addFrame(frame);
+}
+
 bool verify(const char *path, const std::vector<PopmEdit> &popms,
-        const std::vector<TxxxEdit> &txxxs) {
+        const std::vector<TxxxEdit> &txxxs,
+        const std::vector<TextEdit> &texts) {
     TagLib::MPEG::File file(path, false);
     if (!file.isValid() || !file.hasID3v2Tag()) {
         return false;
@@ -166,6 +187,22 @@ bool verify(const char *path, const std::vector<PopmEdit> &popms,
             return false;
         }
     }
+    for (const auto &edit : texts) {
+        const auto &frames = tag->frameList(edit.frameId);
+        auto *frame =
+                frames.isEmpty() ?
+                        nullptr :
+                        dynamic_cast<TagLib::ID3v2::TextIdentificationFrame*>(frames.front());
+        if (edit.remove ?
+                !frames.isEmpty() :
+                frame == nullptr || frames.size() != 1
+                        || frame->fieldList().size() != 1
+                        || frame->fieldList().front() != edit.value) {
+            LOGE("%s was not written",
+                    TagLib::String(edit.frameId).toCString(true));
+            return false;
+        }
+    }
     return true;
 }
 
@@ -178,7 +215,9 @@ Java_org_oxycblt_musikr_metadata_TagWriterJNI_writeId3Native(JNIEnv *env,
         jobjectArray jPopmEmails,
         jintArray jPopmRatings,
         jobjectArray jTxxxDescriptions,
-        jobjectArray jTxxxValues) {
+        jobjectArray jTxxxValues,
+        jobjectArray jTextFrameIds,
+        jobjectArray jTextValues) {
     const char *path = env->GetStringUTFChars(jPath, nullptr);
     std::string pathCopy(path);
     env->ReleaseStringUTFChars(jPath, path);
@@ -207,6 +246,21 @@ Java_org_oxycblt_musikr_metadata_TagWriterJNI_writeId3Native(JNIEnv *env,
             txxxs.push_back(edit);
         }
 
+        std::vector<TextEdit> texts;
+        jsize textCount = env->GetArrayLength(jTextFrameIds);
+        for (jsize i = 0; i < textCount; ++i) {
+            auto jFrameId = (jstring) env->GetObjectArrayElement(jTextFrameIds, i);
+            auto jValue = (jstring) env->GetObjectArrayElement(jTextValues, i);
+            TextEdit edit {toTagLibString(env, jFrameId).data(TagLib::String::Latin1),
+                jValue == nullptr, {}};
+            if (jValue != nullptr) {
+                edit.value = toTagLibString(env, jValue);
+                env->DeleteLocalRef(jValue);
+            }
+            env->DeleteLocalRef(jFrameId);
+            texts.push_back(edit);
+        }
+
         TagLib::ID3v2::Version version = TagLib::ID3v2::v3;
         {
             TagLib::MPEG::File file(pathCopy.c_str(), false);
@@ -225,13 +279,16 @@ Java_org_oxycblt_musikr_metadata_TagWriterJNI_writeId3Native(JNIEnv *env,
             for (const auto &edit : txxxs) {
                 applyTxxx(tag, edit);
             }
+            for (const auto &edit : texts) {
+                applyText(tag, edit);
+            }
             if (!file.save(TagLib::MPEG::File::ID3v2, TagLib::File::StripNone, version,
                             TagLib::File::DoNotDuplicate)) {
                 LOGE("Unable to save %s", pathCopy.c_str());
                 return RESULT_SAVE_FAILED;
             }
         }
-        return verify(pathCopy.c_str(), popms, txxxs) ? RESULT_OK : RESULT_VERIFY_FAILED;
+        return verify(pathCopy.c_str(), popms, txxxs, texts) ? RESULT_OK : RESULT_VERIFY_FAILED;
     } catch (std::exception &e) {
         LOGE("Unable to write tags to %s: %s", pathCopy.c_str(), e.what());
         return RESULT_ERROR;

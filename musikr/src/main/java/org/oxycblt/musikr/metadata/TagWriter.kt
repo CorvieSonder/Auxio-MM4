@@ -29,15 +29,19 @@ import org.oxycblt.musikr.fs.saf.contentResolverSafe
  * @param popm Popularimeter ratings (0-255) by email. A null rating removes that email's frame.
  * @param txxx User text values by description (matched ignoring case). A null value removes every
  *   frame with that description.
+ * @param text Values of plain text frames by frame ID, such as TCON. A null value removes the
+ *   frame.
  */
 data class TagEdit(
     val popm: Map<String, Int?> = emptyMap(),
     val txxx: Map<String, String?> = emptyMap(),
+    val text: Map<String, String?> = emptyMap(),
 ) {
     /** Combine with another edit. Values in [other] win. */
-    operator fun plus(other: TagEdit) = TagEdit(popm + other.popm, txxx + other.txxx)
+    operator fun plus(other: TagEdit) =
+        TagEdit(popm + other.popm, txxx + other.txxx, text + other.text)
 
-    fun isEmpty() = popm.isEmpty() && txxx.isEmpty()
+    fun isEmpty() = popm.isEmpty() && txxx.isEmpty() && text.isEmpty()
 }
 
 /** Writes [TagEdit]s into audio files. */
@@ -74,6 +78,7 @@ object TagWriter {
 
             val popm = edit.popm.entries.toList()
             val txxx = edit.txxx.entries.toList()
+            val text = edit.text.entries.toList()
             val code =
                 TagWriterJNI.writeId3Native(
                     temp.path,
@@ -81,6 +86,8 @@ object TagWriter {
                     popm.map { it.value ?: -1 }.toIntArray(),
                     txxx.map { it.key }.toTypedArray(),
                     txxx.map { it.value }.toTypedArray(),
+                    text.map { it.key }.toTypedArray(),
+                    text.map { it.value }.toTypedArray(),
                 )
             when (code) {
                 TagWriterJNI.RESULT_OK -> {}
@@ -124,5 +131,7 @@ internal object TagWriterJNI {
         popmRatings: IntArray,
         txxxDescriptions: Array<String>,
         txxxValues: Array<String?>,
+        textFrameIds: Array<String>,
+        textValues: Array<String?>,
     ): Int
 }
