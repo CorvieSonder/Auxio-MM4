@@ -44,6 +44,9 @@ abstract class SortDialog :
     /** Whether the options other than the [Sort] can be saved as they are. */
     open fun areOtherOptionsValid() = true
 
+    /** Save the options other than the [Sort]. */
+    open fun applyOtherOptions() {}
+
     override fun onCreateBinding(inflater: LayoutInflater) = DialogSortBinding.inflate(inflater)
 
     override fun onBindingCreated(binding: DialogSortBinding, savedInstanceState: Bundle?) {
@@ -58,6 +61,7 @@ abstract class SortDialog :
         binding.sortCancel.setOnClickListener { dismiss() }
         binding.sortSave.setOnClickListener {
             applyChosenSort(requireNotNull(getCurrentSort()))
+            applyOtherOptions()
             dismiss()
         }
         binding.sortDirectionAsc.setOnClickListener { updateDirection(Sort.Direction.ASCENDING) }

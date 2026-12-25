@@ -54,6 +54,9 @@ class PlaylistSortDialog : SortDialog() {
 
     override fun applyChosenSort(sort: Sort) {
         homeModel.applyPlaylistSort(sort)
+    }
+
+    override fun applyOtherOptions() {
         homeModel.applyHiddenPlaylistTypes(getHiddenTypes())
     }
 
