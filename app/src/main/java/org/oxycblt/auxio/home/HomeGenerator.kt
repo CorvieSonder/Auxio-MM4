@@ -25,7 +25,9 @@ import org.oxycblt.auxio.list.adapter.UpdateInstructions
 import org.oxycblt.auxio.music.MusicRepository
 import org.oxycblt.auxio.music.MusicType
 import org.oxycblt.auxio.music.auto.AutoPlaylistRepository
+import org.oxycblt.auxio.music.auto.PlaylistGroup
 import org.oxycblt.auxio.music.rating.RatingRepository
+import org.oxycblt.auxio.music.smart.SmartPlaylist
 import org.oxycblt.auxio.music.tree.PlaylistTreeRepository
 import org.oxycblt.musikr.Album
 import org.oxycblt.musikr.Artist
@@ -251,14 +253,21 @@ private class HomeGeneratorImpl(
     override fun genres() =
         musicRepository.library?.let { listSettings.genreSort.genres(it.genres) } ?: emptyList()
 
-    override fun playlists() =
-        musicRepository.library?.let {
-            // Automatic playlists always come first, above any pinned playlists.
-            autoPlaylistRepository.playlists(it) +
-                playlistTreeRepository.pinnedFirst(
-                    listSettings.playlistSort.playlists(playlistTreeRepository.childrenOf(null))
-                )
-        } ?: emptyList()
+    override fun playlists(): List<Playlist> {
+        val library = musicRepository.library ?: return emptyList()
+        val (smart, others) =
+            playlistTreeRepository.childrenOf(null).partition { it is SmartPlaylist }
+        // Automatic and smart playlists always come first, above any pinned playlists.
+        return grouped(PlaylistGroup.Kind.AUTO, autoPlaylistRepository.playlists(library)) +
+            grouped(PlaylistGroup.Kind.SMART, sorted(smart)) +
+            sorted(others)
+    }
+
+    private fun sorted(playlists: List<Playlist>) =
+        playlistTreeRepository.pinnedFirst(listSettings.playlistSort.playlists(playlists))
+
+    private fun grouped(kind: PlaylistGroup.Kind, playlists: List<Playlist>) =
+        autoPlaylistRepository.groupOf(kind, playlists.size)?.let { listOf(it) } ?: playlists
 
     override fun tabs() = homeSettings.homeTabs.filterIsInstance<Tab.Visible>().map { it.type }
 }

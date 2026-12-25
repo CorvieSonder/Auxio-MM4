@@ -35,6 +35,21 @@
         android:id="@+id/sort_groupings"
         app:destination="@id/grouping_sort_dialog" />
 
+    <action
+        android:id="@+id/edit_smart_playlist"
+        app:destination="@id/smart_editor_fragment" />
+
+    <fragment
+        android:id="@+id/smart_editor_fragment"
+        android:name="org.oxycblt.auxio.music.smart.SmartEditorFragment"
+        android:label="smart_editor_fragment"
+        tools:layout="@layout/fragment_smart_editor">
+        <argument
+            android:name="playlistUid"
+            app:argType="org.oxycblt.musikr.Music$UID"
+            app:nullable="true" />
+    </fragment>
+
     <fragment
         android:id="@+id/home_fragment"
         android:name="org.oxycblt.auxio.home.HomeFragment"

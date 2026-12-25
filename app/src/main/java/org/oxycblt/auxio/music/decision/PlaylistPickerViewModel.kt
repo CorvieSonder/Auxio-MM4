@@ -29,6 +29,7 @@ import org.oxycblt.auxio.list.sort.Sort
 import org.oxycblt.auxio.music.MusicRepository
 import org.oxycblt.auxio.music.PlaylistDecision
 import org.oxycblt.auxio.music.resolve
+import org.oxycblt.auxio.music.smart.isFilledByApp
 import org.oxycblt.auxio.music.tree.PlaylistTreeRepository
 import org.oxycblt.auxio.music.tree.TreeChoice
 import org.oxycblt.musikr.Music
@@ -360,7 +361,10 @@ constructor(
         val children =
             playlistTreeRepository.pinnedFirst(
                 Sort(Sort.Mode.ByName, Sort.Direction.ASCENDING)
-                    .playlists(playlistTreeRepository.childrenOf(level))
+                    .playlists(
+                        // Songs cannot be added to playlists that the app fills.
+                        playlistTreeRepository.childrenOf(level).filter { !it.isFilledByApp },
+                    ),
             )
         for (child in children) {
             val songSet = child.songs.toSet()
@@ -371,7 +375,7 @@ constructor(
                     isActive = songs.all(songSet::contains),
                     // A library playlist gets its songs from its children only.
                     isSelectable = !playlistTreeRepository.isLibrary(child),
-                )
+                ),
             )
         }
         playlistAddChoices.value = choices

@@ -76,6 +76,7 @@ class PlaylistSortDialog : SortDialog() {
     private fun DialogSortBinding.chipOf(type: PlaylistType) =
         when (type) {
             PlaylistType.AUTO -> sortTypeAuto
+            PlaylistType.SMART -> sortTypeSmart
             PlaylistType.LIBRARY -> sortTypeLibrary
             PlaylistType.NORMAL -> sortTypeNormal
         }

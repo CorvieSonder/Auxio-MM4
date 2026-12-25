@@ -30,6 +30,7 @@ import kotlinx.coroutines.withContext
 import org.oxycblt.auxio.detail.persist.PlaylistSortRepository
 import org.oxycblt.auxio.list.ListSettings
 import org.oxycblt.auxio.music.MusicRepository
+import org.oxycblt.auxio.music.smart.isFilledByApp
 import org.oxycblt.auxio.util.Event
 import org.oxycblt.auxio.util.MutableEvent
 import org.oxycblt.musikr.Music
@@ -92,7 +93,8 @@ constructor(
      *
      * @param playlist The [Playlist] to look up.
      */
-    fun canBeLibrary(playlist: Playlist) = playlistTreeRepository.parentOf(playlist) == null
+    fun canBeLibrary(playlist: Playlist) =
+        !playlist.isFilledByApp && playlistTreeRepository.parentOf(playlist) == null
 
     /**
      * Make a playlist a library playlist. Its own songs move into a new child playlist first, so
@@ -248,8 +250,10 @@ constructor(
         val children =
             playlistTreeRepository.pinnedFirst(
                 listSettings.playlistSort.playlists(
-                    playlistTreeRepository.childrenOf(current).filter { it.uid !in moving }
-                )
+                    playlistTreeRepository.childrenOf(current).filter {
+                        it.uid !in moving && !it.isFilledByApp
+                    },
+                ),
             )
         for (child in children) {
             newChoices.add(
@@ -258,7 +262,7 @@ constructor(
                     canOpen = playlistTreeRepository.childrenOf(child).any { it.uid !in moving },
                     isActive =
                         playlists.all { playlistTreeRepository.parentOf(it)?.uid == child.uid },
-                )
+                ),
             )
         }
         choices.value = newChoices

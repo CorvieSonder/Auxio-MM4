@@ -25,6 +25,7 @@ import javax.inject.Inject
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.oxycblt.auxio.music.MusicRepository
+import org.oxycblt.auxio.music.smart.SmartPlaylist
 import org.oxycblt.musikr.Music
 import org.oxycblt.musikr.Playlist
 import org.oxycblt.musikr.Song
@@ -133,7 +134,7 @@ constructor(
                             scan.own,
                             selected.filter { it != scan.own },
                             parent,
-                        )
+                        ),
                     )
                 } else {
                     planner.items(selected, parent)
@@ -267,7 +268,10 @@ constructor(
             val byName =
                 withContext(Dispatchers.Main) {
                     playlistTreeRepository.childrenOf(parent).find {
-                        it.name.raw == name && it.uid !in links && it.uid !in claimed
+                        it.name.raw == name &&
+                            it !is SmartPlaylist &&
+                            it.uid !in links &&
+                            it.uid !in claimed
                     }
                 }
             return Found(byName, false)
@@ -325,7 +329,7 @@ constructor(
                 if (item.target == null) create(item, parent) else update(item, item.target, parent)
             if (playlist != null) {
                 links.add(
-                    playlistSyncRepository.stateOf(playlist).toLink(playlist.uid, item.ids.mmId)
+                    playlistSyncRepository.stateOf(playlist).toLink(playlist.uid, item.ids.mmId),
                 )
             }
             for (child in item.children) {

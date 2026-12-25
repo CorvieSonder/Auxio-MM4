@@ -25,6 +25,7 @@ import android.webkit.MimeTypeMap
 import dagger.hilt.android.qualifiers.ApplicationContext
 import javax.inject.Inject
 import org.oxycblt.auxio.music.MusicRepository
+import org.oxycblt.auxio.music.smart.SmartPlaylist
 import org.oxycblt.musikr.playlist.ExportConfig
 import org.oxycblt.musikr.playlist.ExternalPlaylistManager
 import timber.log.Timber as L
@@ -83,7 +84,7 @@ constructor(
                             DocumentsContract.buildDocumentUriUsingTree(treeUri, rootId),
                             DocumentsContract.Document.MIME_TYPE_DIR,
                             FOLDER_NAME,
-                        )
+                        ),
                     ) {
                         "Unable to create the changes folder"
                     }
@@ -94,6 +95,8 @@ constructor(
             val written = mutableListOf<PlaylistSyncLink>()
             val usedNames = mutableSetOf<String>()
             for (playlist in library.playlists) {
+                // MediaMonkey cannot build these from a list of songs.
+                if (playlist is SmartPlaylist) continue
                 val state = playlistSyncRepository.stateOf(playlist)
                 val link = links[playlist.uid]
                 // The library flag is not part of the saved state, so library playlists are always
@@ -116,7 +119,7 @@ constructor(
                             folderUri,
                             M3U8_MIME,
                             "$name.m3u8",
-                        )
+                        ),
                     ) {
                         "Unable to create a file for $playlist"
                     }
@@ -150,7 +153,7 @@ constructor(
                             folderUri,
                             "text/plain",
                             DELETED_NAME,
-                        )
+                        ),
                     ) {
                         "Unable to create the deletion list"
                     }

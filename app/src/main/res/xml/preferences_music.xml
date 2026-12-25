@@ -69,6 +69,32 @@
             app:key="@string/set_key_auto_rated_minimum"
             app:title="@string/set_auto_rated_minimum" />
 
+        <SwitchPreferenceCompat
+            app:defaultValue="true"
+            app:key="@string/set_key_auto_group"
+            app:summary="@string/set_auto_group_desc"
+            app:title="@string/set_playlist_group" />
+
+    </PreferenceCategory>
+
+    <PreferenceCategory app:title="@string/lbl_smart_playlists">
+
+        <SwitchPreferenceCompat
+            app:defaultValue="true"
+            app:key="@string/set_key_smart_group"
+            app:summary="@string/set_smart_group_desc"
+            app:title="@string/set_playlist_group" />
+
+        <Preference
+            app:key="@string/set_key_smart_export"
+            app:summary="@string/set_smart_export_desc"
+            app:title="@string/set_smart_export" />
+
+        <Preference
+            app:key="@string/set_key_smart_import"
+            app:summary="@string/set_smart_import_desc"
+            app:title="@string/set_smart_import" />
+
     </PreferenceCategory>
 
     <PreferenceCategory app:title="@string/set_images">

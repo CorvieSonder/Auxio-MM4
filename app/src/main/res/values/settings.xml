@@ -79,6 +79,10 @@
     <string name="set_key_auto_playlists" translatable="false">auxio_auto_playlists</string>
     <string name="set_key_auto_recent_days" translatable="false">auxio_auto_recent_days</string>
     <string name="set_key_auto_rated_minimum" translatable="false">auxio_auto_rated_minimum</string>
+    <string name="set_key_auto_group" translatable="false">auxio_auto_group</string>
+    <string name="set_key_smart_group" translatable="false">auxio_smart_group</string>
+    <string name="set_key_smart_export" translatable="false">auxio_smart_export</string>
+    <string name="set_key_smart_import" translatable="false">auxio_smart_import</string>
 
     <string-array name="entries_auto_playlists">
         <item>@string/lbl_auto_recently_added</item>

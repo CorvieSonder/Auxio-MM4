@@ -19,6 +19,8 @@
 package org.oxycblt.auxio.home
 
 import org.oxycblt.auxio.music.auto.AutoPlaylist
+import org.oxycblt.auxio.music.auto.PlaylistGroup
+import org.oxycblt.auxio.music.smart.SmartPlaylist
 import org.oxycblt.auxio.music.tree.PlaylistTreeRepository
 import org.oxycblt.musikr.Playlist
 
@@ -30,6 +32,8 @@ import org.oxycblt.musikr.Playlist
 enum class PlaylistType(val key: String) {
     /** Playlists filled by the app, see [AutoPlaylist]. */
     AUTO("auto"),
+    /** Playlists that hold the songs matching some rules, see [SmartPlaylist]. */
+    SMART("smart"),
     /** Playlists that also contain the songs of the playlists inside them. */
     LIBRARY("library"),
     /** Every other playlist. */
@@ -40,6 +44,12 @@ enum class PlaylistType(val key: String) {
         fun of(playlist: Playlist, playlistTreeRepository: PlaylistTreeRepository) =
             when {
                 playlist is AutoPlaylist -> AUTO
+                playlist is SmartPlaylist -> SMART
+                playlist is PlaylistGroup ->
+                    when (playlist.kind) {
+                        PlaylistGroup.Kind.AUTO -> AUTO
+                        PlaylistGroup.Kind.SMART -> SMART
+                    }
                 playlistTreeRepository.isLibrary(playlist) -> LIBRARY
                 else -> NORMAL
             }

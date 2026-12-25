@@ -53,6 +53,7 @@ import org.oxycblt.auxio.list.ListViewModel
 import org.oxycblt.auxio.music.IndexingState
 import org.oxycblt.auxio.music.MusicType
 import org.oxycblt.auxio.music.MusicViewModel
+import org.oxycblt.auxio.music.smart.SmartPlaylistViewModel
 import org.oxycblt.auxio.music.tree.PlaylistFolderViewModel
 import org.oxycblt.auxio.music.tree.setupPlaylistFolders
 import org.oxycblt.auxio.playback.OpenPanel
@@ -91,8 +92,10 @@ class MainFragment :
     private val listModel: ListViewModel by activityViewModels()
     private val playbackModel: PlaybackViewModel by activityViewModels()
     private val folderModel: PlaylistFolderViewModel by activityViewModels()
+    private val smartModel: SmartPlaylistViewModel by activityViewModels()
     private var sheetBackCallback: SheetBackPressedCallback? = null
     private var detailBackCallback: DetailBackPressedCallback? = null
+    private var smartEditorBackCallback: SmartEditorBackPressedCallback? = null
     private var selectionBackCallback: SelectionBackPressedCallback? = null
     private var speedDialBackCallback: SpeedDialBackPressedCallback? = null
     private var navigationListener: DialogAwareNavigationListener? = null
@@ -136,6 +139,8 @@ class MainFragment :
             )
         val detailBackCallback =
             DetailBackPressedCallback(detailModel).also { detailBackCallback = it }
+        val smartEditorBackCallback =
+            SmartEditorBackPressedCallback(smartModel).also { smartEditorBackCallback = it }
         val selectionBackCallback =
             SelectionBackPressedCallback(listModel).also { selectionBackCallback = it }
         speedDialBackCallback = SpeedDialBackPressedCallback()
@@ -218,6 +223,8 @@ class MainFragment :
         //  a better way of doing this.
         collect(detailModel.toShow.flow, ::handleShow)
         collectImmediately(detailModel.editedPlaylist, detailBackCallback::invalidateEnabled)
+        collectImmediately(smartModel.editorHasChanges, smartEditorBackCallback::invalidateEnabled)
+        collect(smartModel.editRequest.flow, ::handleSmartEdit)
         collectImmediately(homeModel.showOuter.flow, ::handleShowOuter)
         collectImmediately(homeModel.currentTabType, ::updateCurrentTab)
         collectImmediately(homeModel.songList, homeModel.isFastScrolling, ::updateFab)
@@ -249,6 +256,7 @@ class MainFragment :
             addCallback(viewLifecycleOwner, requireNotNull(speedDialBackCallback))
             addCallback(viewLifecycleOwner, requireNotNull(selectionBackCallback))
             addCallback(viewLifecycleOwner, requireNotNull(detailBackCallback))
+            addCallback(viewLifecycleOwner, requireNotNull(smartEditorBackCallback))
             addCallback(viewLifecycleOwner, requireNotNull(sheetBackCallback))
         }
     }
@@ -266,6 +274,7 @@ class MainFragment :
         speedDialBackCallback = null
         sheetBackCallback = null
         detailBackCallback = null
+        smartEditorBackCallback = null
         selectionBackCallback = null
         navigationListener = null
         binding.homeNewPlaylistFab.setChangeListener(null)
@@ -403,6 +412,10 @@ class MainFragment :
             R.id.action_new_playlist -> {
                 L.d("Creating playlist")
                 musicModel.createPlaylist()
+            }
+            R.id.action_new_smart_playlist -> {
+                L.d("Creating smart playlist")
+                smartModel.openEditor(null)
             }
             R.id.action_import_playlist -> {
                 L.d("Importing playlist")
@@ -578,6 +591,15 @@ class MainFragment :
             is Show.PlaylistDetails,
             null -> {}
         }
+    }
+
+    private fun handleSmartEdit(request: SmartPlaylistViewModel.EditRequest?) {
+        if (request == null) return
+        smartModel.editRequest.consume()
+        requireBinding()
+            .exploreNavHost
+            .findNavController()
+            .navigateSafe(InnerNavDirections.editSmartPlaylist(request.uid))
     }
 
     private fun handleShowOuter(outer: Outer?) {
@@ -780,6 +802,17 @@ class MainFragment :
 
         fun invalidateEnabled(playlistEdit: List<Song>?) {
             isEnabled = playlistEdit != null
+        }
+    }
+
+    private class SmartEditorBackPressedCallback(private val smartModel: SmartPlaylistViewModel) :
+        OnBackPressedCallback(false) {
+        override fun handleOnBackPressed() {
+            smartModel.requestClose()
+        }
+
+        fun invalidateEnabled(hasChanges: Boolean) {
+            isEnabled = hasChanges
         }
     }
 

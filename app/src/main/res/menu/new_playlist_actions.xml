@@ -9,6 +9,10 @@
         android:icon="@drawable/ic_import_24"
         android:title="@string/lbl_imported_playlist_folder" />
     <item
+        android:id="@+id/action_new_smart_playlist"
+        android:icon="@drawable/ic_filter_24"
+        android:title="@string/lbl_smart_playlist" />
+    <item
         android:id="@+id/action_new_playlist"
         android:icon="@drawable/ic_playlist_24"
         android:title="@string/lbl_empty_playlist" />

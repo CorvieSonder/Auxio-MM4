@@ -65,6 +65,14 @@
                 android:text="@string/lbl_playlist_type_auto" />
 
             <com.google.android.material.chip.Chip
+                android:id="@+id/sort_type_smart"
+                style="@style/Widget.Auxio.Chip.Filter"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:checkable="true"
+                android:text="@string/lbl_playlist_type_smart" />
+
+            <com.google.android.material.chip.Chip
                 android:id="@+id/sort_type_library"
                 style="@style/Widget.Auxio.Chip.Filter"
                 android:layout_width="wrap_content"

@@ -32,6 +32,8 @@ import org.oxycblt.auxio.music.MusicRepository.IndexingWorker
 import org.oxycblt.auxio.music.auto.AutoPlaylistRepository
 import org.oxycblt.auxio.music.locations.LocationMode
 import org.oxycblt.auxio.music.shim.WriteOnlyMutableCache
+import org.oxycblt.auxio.music.smart.SavedSmartPlaylist
+import org.oxycblt.auxio.music.smart.SmartPlaylistRepository
 import org.oxycblt.musikr.Config
 import org.oxycblt.musikr.IndexingProgress
 import org.oxycblt.musikr.Interpretation
@@ -141,6 +143,13 @@ interface MusicRepository {
     suspend fun renamePlaylist(playlist: Playlist, name: String)
 
     /**
+     * Add smart playlists, or replace the ones with the same [Music.UID].
+     *
+     * @param playlists The [SavedSmartPlaylist]s to save.
+     */
+    suspend fun saveSmartPlaylists(playlists: List<SavedSmartPlaylist>)
+
+    /**
      * Delete a [Playlist].
      *
      * @param playlist The playlist to delete.
@@ -247,6 +256,7 @@ constructor(
     private val settingCovers: SettingCovers,
     private val musicSettings: MusicSettings,
     private val autoPlaylistRepository: AutoPlaylistRepository,
+    private val smartPlaylistRepository: SmartPlaylistRepository,
 ) : MusicRepository {
     private val updateListeners = mutableListOf<MusicRepository.UpdateListener>()
     private val indexingListeners = mutableListOf<MusicRepository.IndexingListener>()
@@ -254,10 +264,16 @@ constructor(
 
     @Volatile
     override var library: MutableLibrary? = null
-        // Automatic playlists are not part of the library, but should be found like they were.
         private set(value) {
-            field = value?.let(autoPlaylistRepository::wrap)
+            field = value?.let(::withAppPlaylists)
         }
+
+    /** Add the playlists that the app fills by itself to a [library]. */
+    private fun withAppPlaylists(library: MutableLibrary): MutableLibrary {
+        if (library is SmartPlaylistRepository.Wrapped) return library
+        // Automatic playlists are not part of the library, but should be found like they were.
+        return smartPlaylistRepository.wrap(autoPlaylistRepository.wrap(library))
+    }
 
     @Volatile private var previousCompletedState: IndexingState.Completed? = null
     @Volatile private var currentIndexingState: IndexingState? = null
@@ -341,6 +357,15 @@ constructor(
         L.d("Renaming $playlist to $name")
         val newLibrary = library.renamePlaylist(playlist, name)
         synchronized(this) { this.library = newLibrary }
+        withContext(Dispatchers.Main) { dispatchLibraryChange(device = false, user = true) }
+    }
+
+    override suspend fun saveSmartPlaylists(playlists: List<SavedSmartPlaylist>) {
+        L.d("Saving ${playlists.size} smart playlists")
+        smartPlaylistRepository.save(playlists)
+        synchronized(this) {
+            this.library = library?.let(smartPlaylistRepository::wrap) ?: return
+        }
         withContext(Dispatchers.Main) { dispatchLibraryChange(device = false, user = true) }
     }
 
@@ -449,7 +474,10 @@ constructor(
         }
     }
 
-    private suspend fun emitLibrary(newLibrary: MutableLibrary) {
+    private suspend fun emitLibrary(loadedLibrary: MutableLibrary) {
+        smartPlaylistRepository.load()
+        // The smart playlists have to be compared too, as their songs may have changed.
+        val newLibrary = withAppPlaylists(loadedLibrary)
         val deviceLibraryChanged: Boolean
         val userLibraryChanged: Boolean
         // We want to make sure that all reads and writes are synchronized due to the sheer

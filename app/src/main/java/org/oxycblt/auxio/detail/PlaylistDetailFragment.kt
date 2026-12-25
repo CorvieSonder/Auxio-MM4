@@ -39,7 +39,9 @@ import org.oxycblt.auxio.list.ListFragment
 import org.oxycblt.auxio.list.menu.Menu
 import org.oxycblt.auxio.music.PlaylistDecision
 import org.oxycblt.auxio.music.PlaylistMessage
+import org.oxycblt.auxio.music.auto.PlaylistGroup
 import org.oxycblt.auxio.music.resolve
+import org.oxycblt.auxio.music.smart.SmartPlaylist
 import org.oxycblt.auxio.music.tree.PlaylistNestDragCallback
 import org.oxycblt.auxio.music.tree.PlaylistTreeRepository
 import org.oxycblt.auxio.music.tree.describePlaylistPath
@@ -138,7 +140,7 @@ class PlaylistDetailFragment :
                     ) {
                         listModel.dropSelection()
                         requireContext().showToast(R.string.lng_playlist_moved)
-                    }
+                    },
                 )
                 .also { it.attachToRecyclerView(binding.detailRecycler) }
 
@@ -233,6 +235,8 @@ class PlaylistDetailFragment :
 
     override fun onOpenParentMenu() {
         val currentPlaylist = detailModel.currentPlaylist.value ?: return
+        // There is nothing that could be done with the folders of the playlist tab.
+        if (currentPlaylist is PlaylistGroup) return
         listModel.openMenu(R.menu.detail_playlist, currentPlaylist)
     }
 
@@ -259,7 +263,7 @@ class PlaylistDetailFragment :
         binding.detailSubhead.isVisible = path.isNotEmpty()
         // Shown in the accent color, so that it reads as a link to the parent.
         binding.detailSubhead.setTextColor(
-            binding.context.getAttrColorCompat(androidx.appcompat.R.attr.colorPrimary)
+            binding.context.getAttrColorCompat(androidx.appcompat.R.attr.colorPrimary),
         )
         binding.detailSubhead.text = requireContext().describePlaylistPath(path)
         val parent = path.lastOrNull()
@@ -297,8 +301,11 @@ class PlaylistDetailFragment :
 
         binding.detailType.text =
             binding.context.getString(
-                if (playlistTreeRepository.isLibrary(playlist)) R.string.lbl_library_playlist
-                else R.string.lbl_playlist
+                when {
+                    playlist is SmartPlaylist -> R.string.lbl_smart_playlist
+                    playlistTreeRepository.isLibrary(playlist) -> R.string.lbl_library_playlist
+                    else -> R.string.lbl_playlist
+                },
             )
         binding.detailName.text = playlist.name.resolve(binding.context)
         binding.detailName.setCompoundDrawablesRelativeWithIntrinsicBounds(
@@ -412,7 +419,7 @@ class PlaylistDetailFragment :
                     reenterTransition = MaterialSharedAxis(MaterialSharedAxis.X, false)
                     findNavController()
                         .navigateSafe(
-                            PlaylistDetailFragmentDirections.showPlaylist(show.playlist.uid)
+                            PlaylistDetailFragmentDirections.showPlaylist(show.playlist.uid),
                         )
                 }
             }
@@ -497,7 +504,7 @@ class PlaylistDetailFragment :
                 is PlaylistDecision.Delete -> {
                     L.d("Deleting ${decision.playlists.size} playlists")
                     PlaylistDetailFragmentDirections.deletePlaylist(
-                        decision.playlists.map { it.uid }.toTypedArray()
+                        decision.playlists.map { it.uid }.toTypedArray(),
                     )
                 }
                 is PlaylistDecision.Add -> {

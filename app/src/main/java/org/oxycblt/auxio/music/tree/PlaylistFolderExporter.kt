@@ -26,6 +26,7 @@ import dagger.hilt.android.qualifiers.ApplicationContext
 import javax.inject.Inject
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import org.oxycblt.auxio.music.smart.SmartPlaylist
 import org.oxycblt.musikr.Music
 import org.oxycblt.musikr.Playlist
 import org.oxycblt.musikr.playlist.ExportConfig
@@ -131,14 +132,14 @@ constructor(
                         parentUri,
                         DocumentsContract.Document.MIME_TYPE_DIR,
                         name,
-                    )
+                    ),
                 ) {
                     "Unable to create a folder for $playlist"
                 }
         // Every playlist gets its own file, even without songs, so that it carries its IDs.
         val fileUri =
             requireNotNull(
-                DocumentsContract.createDocument(resolver, folderUri, M3U8_MIME, "$name.m3u8")
+                DocumentsContract.createDocument(resolver, folderUri, M3U8_MIME, "$name.m3u8"),
             ) {
                 "Unable to create a file for $playlist"
             }
@@ -161,6 +162,8 @@ constructor(
         var count = 1
         val children = withContext(Dispatchers.Main) { playlistTreeRepository.childrenOf(playlist) }
         for (child in children) {
+            // Its songs are chosen by rules, which a list of songs cannot carry.
+            if (child is SmartPlaylist) continue
             count +=
                 exportInto(
                     treeUri,

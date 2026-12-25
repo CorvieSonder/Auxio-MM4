@@ -21,6 +21,7 @@ package org.oxycblt.auxio.list.recycler
 import android.annotation.SuppressLint
 import android.view.MotionEvent
 import android.view.ViewGroup
+import androidx.core.view.isInvisible
 import androidx.recyclerview.widget.RecyclerView
 import com.google.android.material.divider.MaterialDivider
 import org.oxycblt.auxio.IntegerTable
@@ -35,9 +36,11 @@ import org.oxycblt.auxio.list.adapter.SelectionIndicatorAdapter
 import org.oxycblt.auxio.list.adapter.SimpleDiffCallback
 import org.oxycblt.auxio.music.areNamesTheSame
 import org.oxycblt.auxio.music.auto.AutoPlaylist
+import org.oxycblt.auxio.music.auto.PlaylistGroup
 import org.oxycblt.auxio.music.rating.bindRating
 import org.oxycblt.auxio.music.resolve
 import org.oxycblt.auxio.music.resolveNames
+import org.oxycblt.auxio.music.smart.SmartPlaylist
 import org.oxycblt.auxio.util.context
 import org.oxycblt.auxio.util.getPlural
 import org.oxycblt.auxio.util.inflater
@@ -482,6 +485,7 @@ class PlaylistViewHolder private constructor(private val binding: ItemParentBind
         isLibrary: Boolean = false,
     ) {
         listener.bind(playlist, this, menuButton = binding.parentMenu)
+        binding.parentMenu.isInvisible = playlist is PlaylistGroup
         binding.parentImage.bind(playlist)
         binding.parentImage.setPinned(isPinned)
         binding.parentName.text = playlist.name.resolve(binding.context)
@@ -490,6 +494,12 @@ class PlaylistViewHolder private constructor(private val binding: ItemParentBind
         binding.parentName.setCompoundDrawablesRelativeWithIntrinsicBounds(
             when {
                 playlist is AutoPlaylist -> R.drawable.ic_auto_playlist_16
+                playlist is SmartPlaylist -> R.drawable.ic_smart_playlist_16
+                playlist is PlaylistGroup ->
+                    when (playlist.kind) {
+                        PlaylistGroup.Kind.AUTO -> R.drawable.ic_auto_playlist_16
+                        PlaylistGroup.Kind.SMART -> R.drawable.ic_smart_playlist_16
+                    }
                 isLibrary -> R.drawable.ic_library_playlist_16
                 else -> 0
             },
@@ -565,7 +575,9 @@ class PlaylistViewHolder private constructor(private val binding: ItemParentBind
         val DIFF_CALLBACK =
             object : SimpleDiffCallback<Playlist>() {
                 override fun areContentsTheSame(oldItem: Playlist, newItem: Playlist) =
-                    oldItem.name == newItem.name && oldItem.songs.size == newItem.songs.size
+                    oldItem.name == newItem.name &&
+                        oldItem.songs.size == newItem.songs.size &&
+                        (oldItem as? PlaylistGroup)?.size == (newItem as? PlaylistGroup)?.size
             }
     }
 }

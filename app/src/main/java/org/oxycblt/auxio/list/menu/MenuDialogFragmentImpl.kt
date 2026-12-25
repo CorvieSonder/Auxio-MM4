@@ -33,6 +33,9 @@ import org.oxycblt.auxio.music.delete.DeleteSongsDialog
 import org.oxycblt.auxio.music.rating.RatingDialog
 import org.oxycblt.auxio.music.resolve
 import org.oxycblt.auxio.music.resolveNames
+import org.oxycblt.auxio.music.smart.SmartPlaylist
+import org.oxycblt.auxio.music.smart.SmartPlaylistViewModel
+import org.oxycblt.auxio.music.smart.isFilledByApp
 import org.oxycblt.auxio.music.tree.PlaylistFolderViewModel
 import org.oxycblt.auxio.music.tree.PlaylistTreeViewModel
 import org.oxycblt.auxio.playback.PlaySong
@@ -71,7 +74,7 @@ class SongMenuDialogFragment : MenuDialogFragment<Menu.ForSong>() {
 
     // Automatic playlists cannot be edited.
     override fun getHiddenItemIds(menu: Menu.ForSong) =
-        if ((menu.playWith as? PlaySong.FromPlaylist)?.which is AutoPlaylist) {
+        if ((menu.playWith as? PlaySong.FromPlaylist)?.which?.isFilledByApp == true) {
             setOf(R.id.action_playlist_remove)
         } else {
             setOf()
@@ -454,6 +457,7 @@ class PlaylistMenuDialogFragment : MenuDialogFragment<Menu.ForPlaylist>() {
     private val playbackModel: PlaybackViewModel by activityViewModels()
     private val treeModel: PlaylistTreeViewModel by activityViewModels()
     private val folderModel: PlaylistFolderViewModel by activityViewModels()
+    private val smartModel: SmartPlaylistViewModel by activityViewModels()
     private val args: PlaylistMenuDialogFragmentArgs by navArgs()
 
     override val parcel
@@ -476,8 +480,9 @@ class PlaylistMenuDialogFragment : MenuDialogFragment<Menu.ForPlaylist>() {
                     R.id.action_queue_add,
                     R.id.action_playlist_add,
                     R.id.action_export,
+                    R.id.action_save_copy,
                     R.id.action_share,
-                )
+                ),
             )
         }
         return disabled
@@ -497,11 +502,26 @@ class PlaylistMenuDialogFragment : MenuDialogFragment<Menu.ForPlaylist>() {
                 R.id.action_delete,
                 R.id.action_library_on,
                 R.id.action_library_off,
+                R.id.action_edit_rules,
+                R.id.action_save_copy,
+            )
+        } else if (menu.playlist is SmartPlaylist) {
+            // A smart playlist cannot hold songs or playlists of its own.
+            setOf(
+                if (treeModel.isPinned(menu.playlist)) R.id.action_pin else R.id.action_unpin,
+                R.id.action_new_child,
+                R.id.action_import,
+                R.id.action_import_folder,
+                R.id.action_export,
+                R.id.action_library_on,
+                R.id.action_library_off,
             )
         } else {
             val hidden =
                 mutableSetOf(
-                    if (treeModel.isPinned(menu.playlist)) R.id.action_pin else R.id.action_unpin
+                    if (treeModel.isPinned(menu.playlist)) R.id.action_pin else R.id.action_unpin,
+                    R.id.action_edit_rules,
+                    R.id.action_save_copy,
                 )
             when {
                 treeModel.isLibrary(menu.playlist) -> {
@@ -545,6 +565,9 @@ class PlaylistMenuDialogFragment : MenuDialogFragment<Menu.ForPlaylist>() {
                 playbackModel.addToQueue(menu.playlist)
                 requireContext().showToast(R.string.lng_queue_added)
             }
+            R.id.action_edit_rules -> smartModel.openEditor(menu.playlist)
+            R.id.action_save_copy ->
+                musicModel.createPlaylist(songs = detailModel.sortedSongsOf(menu.playlist))
             R.id.action_rename -> musicModel.renamePlaylist(menu.playlist)
             R.id.action_move -> treeModel.requestMove(listOf(menu.playlist))
             R.id.action_pin -> treeModel.setPinned(listOf(menu.playlist), true)

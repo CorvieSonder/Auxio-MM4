@@ -27,10 +27,13 @@ import androidx.fragment.app.viewModels
 import androidx.navigation.fragment.findNavController
 import androidx.preference.Preference
 import coil3.ImageLoader
+import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import dagger.hilt.android.AndroidEntryPoint
 import javax.inject.Inject
 import org.oxycblt.auxio.R
 import org.oxycblt.auxio.music.MusicViewModel
+import org.oxycblt.auxio.music.smart.SmartPlaylistViewModel
+import org.oxycblt.auxio.music.smart.SmartRuleFile
 import org.oxycblt.auxio.music.tree.FolderMessage
 import org.oxycblt.auxio.music.tree.PlaylistFolderViewModel
 import org.oxycblt.auxio.settings.BasePreferenceFragment
@@ -48,14 +51,29 @@ import timber.log.Timber as L
 class MusicPreferenceFragment : BasePreferenceFragment(R.xml.preferences_music) {
     private val musicModel: MusicViewModel by viewModels()
     private val folderModel: PlaylistFolderViewModel by activityViewModels()
+    private val smartModel: SmartPlaylistViewModel by activityViewModels()
     @Inject lateinit var imageLoader: ImageLoader
     private val changesFolderLauncher =
         registerForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
             if (uri != null) folderModel.exportChanges(uri)
         }
 
+    private val smartExportLauncher =
+        registerForActivityResult(
+            ActivityResultContracts.CreateDocument(SmartRuleFile.MIME_TYPE),
+        ) { uri ->
+            if (uri != null) smartModel.exportRules(uri)
+        }
+    // Files from a computer often arrive without a proper type, so allow all of them.
+    private val smartImportLauncher =
+        registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+            if (uri != null) smartModel.readRules(uri)
+        }
+
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         super.onViewCreated(view, savedInstanceState)
+        collect(smartModel.importPlan.flow, ::confirmSmartImport)
+        collect(smartModel.message.flow, ::showSmartMessage)
         collect(folderModel.message.flow) { message ->
             if (message is FolderMessage.ChangesExported || message is FolderMessage.ExportFailed) {
                 folderModel.message.consume()
@@ -74,6 +92,38 @@ class MusicPreferenceFragment : BasePreferenceFragment(R.xml.preferences_music) 
         }
     }
 
+    private fun confirmSmartImport(plan: SmartRuleFile.Plan?) {
+        if (plan == null) return
+        smartModel.importPlan.consume()
+        val summary = getString(R.string.lng_smart_import_plan, plan.added.size, plan.replaced.size)
+        val skipped =
+            if (plan.skipped.isEmpty()) ""
+            else {
+                "\n\n" +
+                    getString(R.string.lng_smart_import_skipped, plan.skipped.joinToString(", "))
+            }
+        MaterialAlertDialogBuilder(requireContext())
+            .setTitle(R.string.lbl_smart_import_confirm)
+            .setMessage(summary + skipped)
+            .setPositiveButton(R.string.lbl_import) { _, _ -> smartModel.applyImport(plan) }
+            .setNegativeButton(R.string.lbl_cancel, null)
+            .show()
+    }
+
+    private fun showSmartMessage(message: SmartPlaylistViewModel.Message?) {
+        if (message == null) return
+        smartModel.message.consume()
+        val text =
+            when (message) {
+                is SmartPlaylistViewModel.Message.Exported ->
+                    getString(R.string.lng_smart_exported, message.playlists)
+                is SmartPlaylistViewModel.Message.Imported ->
+                    getString(R.string.lng_smart_imported, message.playlists)
+                is SmartPlaylistViewModel.Message.Failed -> getString(R.string.err_smart_file)
+            }
+        Toast.makeText(requireContext(), text, Toast.LENGTH_LONG).show()
+    }
+
     override fun onOpenDialogPreference(preference: WrappedDialogPreference) {
         if (preference.key == getString(R.string.set_key_separators)) {
             L.d("Navigating to separator dialog")
@@ -85,6 +135,18 @@ class MusicPreferenceFragment : BasePreferenceFragment(R.xml.preferences_music) 
         if (preference.key == getString(R.string.set_key_export_playlist_changes)) {
             preference.onPreferenceClickListener = Preference.OnPreferenceClickListener {
                 changesFolderLauncher.launch(null)
+                true
+            }
+        }
+        if (preference.key == getString(R.string.set_key_smart_export)) {
+            preference.onPreferenceClickListener = Preference.OnPreferenceClickListener {
+                smartExportLauncher.launch("smart-playlists.json")
+                true
+            }
+        }
+        if (preference.key == getString(R.string.set_key_smart_import)) {
+            preference.onPreferenceClickListener = Preference.OnPreferenceClickListener {
+                smartImportLauncher.launch(arrayOf("*/*"))
                 true
             }
         }

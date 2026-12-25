@@ -27,6 +27,7 @@ import kotlinx.coroutines.flow.StateFlow
 import org.oxycblt.auxio.detail.persist.PlaylistSortRepository
 import org.oxycblt.auxio.list.menu.Menu
 import org.oxycblt.auxio.music.MusicRepository
+import org.oxycblt.auxio.music.auto.PlaylistGroup
 import org.oxycblt.auxio.playback.PlaySong
 import org.oxycblt.auxio.util.Event
 import org.oxycblt.auxio.util.MutableEvent
@@ -102,6 +103,12 @@ constructor(
         // Empty playlists can still be selected, as they can hold other playlists.
         if (music is MusicParent && music !is Playlist && music.songs.isEmpty()) {
             L.d("Cannot select empty parent, ignoring operation")
+            return
+        }
+
+        if (music is PlaylistGroup) {
+            // Moving or deleting the folders of the playlist tab is not possible.
+            L.d("Cannot select playlist folder, ignoring operation")
             return
         }
 

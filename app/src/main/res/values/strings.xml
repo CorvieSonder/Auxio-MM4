@@ -136,6 +136,7 @@
     <string name="lbl_sort_dsc">Descending</string>
     <string name="lbl_playlist_types">Show</string>
     <string name="lbl_playlist_type_auto">Automatic</string>
+    <string name="lbl_playlist_type_smart">Smart</string>
     <string name="lbl_playlist_type_library">Library</string>
     <string name="lbl_playlist_type_normal">Normal</string>
     <string name="lbl_show_all_playlists">Show all playlists</string>
@@ -237,6 +238,46 @@
     <string name="lbl_library_on">Make library playlist</string>
     <string name="lbl_library_off">Stop library playlist</string>
     <string name="lbl_library_playlist">Library Playlist</string>
+    <!-- A playlist that is always filled with the songs that match some rules -->
+    <string name="lbl_smart_playlist">Smart playlist</string>
+    <string name="lbl_smart_playlists">Smart playlists</string>
+    <string name="lbl_new_smart_playlist">New smart playlist</string>
+    <string name="lbl_edit_rules">Edit rules</string>
+    <string name="lbl_save_as_playlist">Save as playlist</string>
+    <string name="lbl_smart_all">All of these match</string>
+    <string name="lbl_smart_any">Any of these match</string>
+    <string name="lbl_smart_condition">Condition</string>
+    <string name="lbl_smart_add_condition">Add condition</string>
+    <string name="lbl_smart_add_group">Add group</string>
+    <string name="lbl_smart_turn_on">Turn on</string>
+    <string name="lbl_smart_turn_off">Turn off</string>
+    <string name="lbl_smart_off">Off</string>
+    <string name="lbl_smart_text">Text</string>
+    <!-- Joke name for songs that do not have the tag at all, no need to translate -->
+    <string name="lbl_smart_missing" translatable="false">MissingNo.</string>
+    <!-- Operators, used as in "Genre is Rock" -->
+    <string name="lbl_op_is">is</string>
+    <string name="lbl_op_is_not">is not</string>
+    <string name="lbl_op_contains">contains</string>
+    <string name="lbl_op_not_contains">doesn\'t contain</string>
+    <string name="lbl_op_starts_with">starts with</string>
+    <string name="lbl_op_not_starts_with">doesn\'t start with</string>
+    <string name="lbl_op_is_missing">is missing</string>
+    <string name="lbl_op_is_present">is not missing</string>
+    <string name="lbl_discard_changes">Discard changes?</string>
+    <string name="lbl_discard">Discard</string>
+    <!-- Tag, operator, values. For example "Genre is Rock, Pop" -->
+    <string name="fmt_smart_condition">%1$s %2$s %3$s</string>
+    <!-- Tag, operator. For example "Genre is missing" -->
+    <string name="fmt_smart_condition_short">%1$s %2$s</string>
+    <!-- Value, amount of songs. For example "Rock (81)" -->
+    <string name="fmt_smart_value">%1$s (%2$d)</string>
+    <string name="desc_smart_rule_menu">Options for %s</string>
+    <string name="lng_smart_no_rules">Add a condition to choose songs</string>
+    <string name="lng_smart_saved">Smart playlist saved</string>
+    <string name="err_smart_no_name">Enter a name</string>
+    <string name="err_smart_name_taken">There already is a playlist with this name</string>
+    <string name="err_smart_rules_unreadable">These rules were made by a newer version and cannot be edited</string>
     <string name="lbl_playlist_remove">Remove from playlist…</string>
     <!-- Header above the songs of a library playlist, which come from its child playlists -->
     <string name="lbl_songs_in_playlists">Songs within Playlists</string>
@@ -260,7 +301,20 @@
     <string name="lng_playlist_changes_exported">%1$d changed playlists and %2$d deletions exported</string>
     <string name="set_playlist_sync">Playlists</string>
     <string name="set_export_playlist_changes">Export playlist changes</string>
-    <string name="set_export_playlist_changes_desc">Write the playlists changed since the last folder export or import into a \"changes\" folder, for MediaMonkey\'s \"Apply phone changes\"</string>
+    <string name="set_export_playlist_changes_desc">Write the playlists changed since the last folder export or import into a \"changes\" folder, for MediaMonkey\'s \"Apply phone changes\". Smart playlists are left out</string>
+    <string name="set_playlist_group">Show in a folder</string>
+    <string name="set_auto_group_desc">Gather the automatic playlists in one folder if there is more than one</string>
+    <string name="set_smart_group_desc">Gather the smart playlists in one folder if there is more than one</string>
+    <string name="set_smart_export">Export rules</string>
+    <string name="set_smart_export_desc">Write the rules of all smart playlists to a file, also for MediaMonkey</string>
+    <string name="set_smart_import">Import rules</string>
+    <string name="set_smart_import_desc">Read smart playlists from a file, also from MediaMonkey</string>
+    <string name="lbl_smart_import_confirm">Import smart playlists?</string>
+    <string name="lng_smart_import_plan">New: %1$d\nReplaced: %2$d</string>
+    <string name="lng_smart_import_skipped">Left out, because their rules are not supported: %s</string>
+    <string name="lng_smart_exported">Smart playlists exported: %d</string>
+    <string name="lng_smart_imported">Smart playlists imported: %d</string>
+    <string name="err_smart_file">Unable to use this file</string>
     <string name="lbl_import_folder_itself">Import \"%s\" itself as one playlist holding the items below</string>
     <string name="lng_playlist_folder_exported">%d playlists exported</string>
     <string name="lng_playlist_folder_imported">%1$d playlists imported, %2$d songs not found</string>

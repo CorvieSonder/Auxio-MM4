@@ -42,8 +42,8 @@ import kotlinx.coroutines.withContext
 import org.oxycblt.auxio.R
 import org.oxycblt.auxio.music.MusicRepository
 import org.oxycblt.auxio.music.MusicViewModel
-import org.oxycblt.auxio.music.auto.AutoPlaylist
 import org.oxycblt.auxio.music.resolve
+import org.oxycblt.auxio.music.smart.isFilledByApp
 import org.oxycblt.auxio.music.tree.PlaylistTreeRepository
 import org.oxycblt.auxio.util.getPlural
 import org.oxycblt.auxio.util.showToast
@@ -82,8 +82,8 @@ class DeleteSongsDialog : DialogFragment() {
         playlist =
             BundleCompat.getParcelable(args, KEY_PLAYLIST, Music.UID::class.java)
                 ?.let { library?.findPlaylist(it) }
-                // Automatic playlists cannot be edited.
-                ?.takeUnless { it is AutoPlaylist }
+                // Automatic and smart playlists cannot be edited.
+                ?.takeUnless { it.isFilledByApp }
         choice = savedInstanceState?.getInt(KEY_CHOICE) ?: 0
     }
 
@@ -99,7 +99,7 @@ class DeleteSongsDialog : DialogFragment() {
         if (playlist != null) {
             options.add(
                 getString(R.string.fmt_delete_from_playlist, playlist.name.resolve(context)) to
-                    ::removeFromPlaylist
+                    ::removeFromPlaylist,
             )
         }
         options.add(getString(R.string.lbl_delete_from_device) to ::confirmDeviceDelete)
@@ -142,7 +142,7 @@ class DeleteSongsDialog : DialogFragment() {
         // below it that holds them.
         val holders =
             playlistTreeRepository.descendantsOf(playlist).filter { child ->
-                child.songs.any(removed::contains)
+                !child.isFilledByApp && child.songs.any(removed::contains)
             }
         if (holders.isEmpty()) {
             dismiss()

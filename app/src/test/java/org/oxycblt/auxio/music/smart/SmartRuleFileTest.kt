@@ -1,0 +1,92 @@
+/*
+ * Copyright (c) 2026 Auxio Project
+ * SmartRuleFileTest.kt is part of Auxio.
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program.  If not, see <https://www.gnu.org/licenses/>.
+ */
+ 
+package org.oxycblt.auxio.music.smart
+
+import org.json.JSONObject
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertThrows
+import org.junit.Test
+
+class SmartRuleFileTest {
+    private val rock = """{"version":1,"all":[{"is":{"genre":"Rock"}}]}"""
+    private val pop = """{"version":1,"all":[{"is":{"genre":"Pop"}}]}"""
+
+    private fun saved(name: String, rules: String = rock, mmId: String? = null) =
+        SavedSmartPlaylist(SmartPlaylistRepository.newUid(), name, rules, mmId)
+
+    private fun file(vararg playlists: String) =
+        JSONObject(
+            """{"format":"auxio-smart-playlists","version":1,
+                "playlists":[${playlists.joinToString(",")}]}""",
+        )
+
+    @Test
+    fun export_canBeImportedAgain() {
+        val saved = listOf(saved("A"), saved("B", mmId = "12"))
+        val json = JSONObject(SmartRuleFile.toJson(saved).toString(2))
+        val fresh = SmartRuleFile.plan(json, listOf())
+        assertEquals(saved.map { it.uid to it.name }, fresh.added.map { it.uid to it.name })
+        assertEquals(listOf(null, "12"), fresh.added.map { it.mmId })
+        val again = SmartRuleFile.plan(json, saved)
+        assertEquals(0, again.added.size)
+        assertEquals(saved.map { it.uid }, again.replaced.map { it.uid })
+    }
+
+    @Test
+    fun import_matchesByMediaMonkeyIdThenName() {
+        val renamed = saved("Old name", mmId = "7")
+        val sameName = saved("Pop")
+        val plan =
+            SmartRuleFile.plan(
+                file(
+                    """{"name":"New name","mmId":"7","rules":$pop}""",
+                    """{"name":"Pop","mmId":8,"rules":$pop}""",
+                    """{"name":"Pop","mmId":"9","rules":$pop}""",
+                ),
+                listOf(renamed, sameName),
+            )
+        assertEquals(listOf(renamed.uid, sameName.uid), plan.replaced.map { it.uid })
+        assertEquals(listOf("New name", "Pop"), plan.replaced.map { it.name })
+        assertEquals(listOf("7", "8"), plan.replaced.map { it.mmId })
+        // Only the first one replaces the playlist with the name.
+        assertEquals(listOf("9"), plan.added.map { it.mmId })
+    }
+
+    @Test
+    fun import_skipsUnsupportedRules() {
+        val plan =
+            SmartRuleFile.plan(
+                file(
+                    """{"name":"Loud","mmId":"1","unsupported":["Rating"]}""",
+                    """{"name":"Best","rules":{"all":[{"is":{"rating":"5"}}]}}""",
+                    """{"name":"Rock","rules":$rock}""",
+                ),
+                listOf(),
+            )
+        assertEquals(listOf("Loud", "Best"), plan.skipped)
+        assertEquals(listOf("Rock"), plan.added.map { it.name })
+    }
+
+    @Test
+    fun import_rejectsOtherFiles() {
+        assertThrows(IllegalArgumentException::class.java) {
+            SmartRuleFile.plan(JSONObject("""{"playlists":[]}"""), listOf())
+        }
+    }
+}

@@ -57,15 +57,15 @@ class AutoPlaylist(val kind: Kind, name: String, override val songs: List<Song>)
      * @param nameRes The string resource of the playlist's name.
      */
     enum class Kind(val uid: Music.UID, @StringRes val nameRes: Int) {
-        RECENTLY_ADDED(fixedUid(1), R.string.lbl_auto_recently_added),
-        RECENTLY_PLAYED(fixedUid(2), R.string.lbl_auto_recently_played),
-        MOST_PLAYED(fixedUid(3), R.string.lbl_auto_most_played),
-        RATED(fixedUid(4), R.string.lbl_auto_rated),
-        NOW_PLAYING(fixedUid(5), R.string.lbl_auto_now_playing),
+        RECENTLY_ADDED(fixedPlaylistUid(1), R.string.lbl_auto_recently_added),
+        RECENTLY_PLAYED(fixedPlaylistUid(2), R.string.lbl_auto_recently_played),
+        MOST_PLAYED(fixedPlaylistUid(3), R.string.lbl_auto_most_played),
+        RATED(fixedPlaylistUid(4), R.string.lbl_auto_rated),
+        NOW_PLAYING(fixedPlaylistUid(5), R.string.lbl_auto_now_playing),
     }
 
     /** A plain name. It has no tokens, so it sorts before the names of other playlists. */
-    private class AutoName(override val raw: String) : Name.Known() {
+    internal class AutoName(override val raw: String) : Name.Known() {
         override val sort: String? = null
         override val tokens = listOf<Token>()
 
@@ -74,12 +74,5 @@ class AutoPlaylist(val kind: Kind, name: String, override val songs: List<Song>)
         override fun equals(other: Any?) = other is AutoName && raw == other.raw
 
         override fun toString() = raw
-    }
-
-    private companion object {
-        fun fixedUid(index: Int) =
-            requireNotNull(Music.UID.fromString("uap00000000-0000-4000-8000-00000000000$index")) {
-                "Invalid automatic playlist UID"
-            }
     }
 }

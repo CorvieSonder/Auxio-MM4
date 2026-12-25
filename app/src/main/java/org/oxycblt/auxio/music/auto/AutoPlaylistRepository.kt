@@ -23,6 +23,7 @@ import dagger.hilt.android.qualifiers.ApplicationContext
 import javax.inject.Inject
 import javax.inject.Singleton
 import org.oxycblt.auxio.music.rating.RatingRepository
+import org.oxycblt.auxio.music.smart.isFilledByApp
 import org.oxycblt.auxio.playback.state.PlaybackStateManager
 import org.oxycblt.auxio.playback.state.QueueChange
 import org.oxycblt.musikr.Library
@@ -54,6 +55,15 @@ interface AutoPlaylistRepository {
      *   playlist.
      */
     fun find(uid: Music.UID, library: Library): AutoPlaylist?
+
+    /**
+     * Get the folder that gathers the playlists of one kind at the top of the playlist tab.
+     *
+     * @param kind The [PlaylistGroup.Kind] of playlist to gather.
+     * @param size The amount of playlists there are of the [kind].
+     * @return The [PlaylistGroup], or null if the playlists should be shown without a folder.
+     */
+    fun groupOf(kind: PlaylistGroup.Kind, size: Int): PlaylistGroup?
 
     /**
      * Make the [AutoPlaylist]s of a [MutableLibrary] findable through [Library.findPlaylist], so
@@ -121,6 +131,19 @@ constructor(
         val kind = AutoPlaylist.Kind.entries.find { it.uid == uid } ?: return null
         return get(kind, library)
     }
+
+    override fun groupOf(kind: PlaylistGroup.Kind, size: Int): PlaylistGroup? {
+        val isGrouped =
+            when (kind) {
+                PlaylistGroup.Kind.AUTO -> autoPlaylistSettings.groupAutoPlaylists
+                PlaylistGroup.Kind.SMART -> autoPlaylistSettings.groupSmartPlaylists
+            }
+        // A folder for a single playlist would only be in the way.
+        return if (isGrouped && size > 1) createGroup(kind, size) else null
+    }
+
+    private fun createGroup(kind: PlaylistGroup.Kind, size: Int) =
+        PlaylistGroup(kind, AutoPlaylist.AutoName(context.getString(kind.nameRes)), size)
 
     override fun wrap(library: MutableLibrary): MutableLibrary =
         if (library is AutoLibrary) library else AutoLibrary(library)
@@ -204,7 +227,7 @@ constructor(
                 playHistoryRepository.summaries.values
                     .sortedWith(
                         compareByDescending<PlaySummary> { it.playCount }
-                            .thenByDescending { it.lastPlayedMs }
+                            .thenByDescending { it.lastPlayedMs },
                     )
                     .asSequence()
                     .mapNotNull { library.findSong(it.songUid) }
@@ -220,7 +243,7 @@ constructor(
                             ?.let { song to it.halfStars }
                     }
                     .sortedWith(
-                        compareByDescending<Pair<Song, Int>> { it.second }.thenBy { it.first.name }
+                        compareByDescending<Pair<Song, Int>> { it.second }.thenBy { it.first.name },
                     )
                     .map { it.first }
             }
@@ -229,19 +252,23 @@ constructor(
 
     /** A [MutableLibrary] that also finds [AutoPlaylist]s, and ignores attempts to edit them. */
     private inner class AutoLibrary(private val inner: MutableLibrary) : MutableLibrary by inner {
-        override fun findPlaylist(uid: Music.UID) = inner.findPlaylist(uid) ?: find(uid, inner)
+        override fun findPlaylist(uid: Music.UID) =
+            inner.findPlaylist(uid) ?: find(uid, inner) ?: findGroup(uid)
+
+        private fun findGroup(uid: Music.UID) =
+            PlaylistGroup.Kind.entries.find { it.uid == uid }?.let { createGroup(it, 0) }
 
         override suspend fun renamePlaylist(playlist: Playlist, name: String) =
-            if (playlist is AutoPlaylist) this else inner.renamePlaylist(playlist, name)
+            if (playlist.isFilledByApp) this else inner.renamePlaylist(playlist, name)
 
         override suspend fun addToPlaylist(playlist: Playlist, songs: List<Song>) =
-            if (playlist is AutoPlaylist) this else inner.addToPlaylist(playlist, songs)
+            if (playlist.isFilledByApp) this else inner.addToPlaylist(playlist, songs)
 
         override suspend fun rewritePlaylist(playlist: Playlist, songs: List<Song>) =
-            if (playlist is AutoPlaylist) this else inner.rewritePlaylist(playlist, songs)
+            if (playlist.isFilledByApp) this else inner.rewritePlaylist(playlist, songs)
 
         override suspend fun deletePlaylist(playlist: Playlist) =
-            if (playlist is AutoPlaylist) this else inner.deletePlaylist(playlist)
+            if (playlist.isFilledByApp) this else inner.deletePlaylist(playlist)
     }
 
     private companion object {

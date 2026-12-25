@@ -27,6 +27,7 @@ import org.oxycblt.auxio.list.sort.Sort
 import org.oxycblt.auxio.music.MusicRepository
 import org.oxycblt.auxio.music.MusicType
 import org.oxycblt.auxio.music.auto.AutoPlaylistRepository
+import org.oxycblt.auxio.music.auto.PlaylistGroup
 import org.oxycblt.auxio.music.rating.RatingRepository
 import org.oxycblt.auxio.music.tree.PlaylistTreeRepository
 import org.oxycblt.musikr.Album
@@ -300,10 +301,15 @@ private class DetailGeneratorImpl(
         if (children.isNotEmpty()) {
             sections.add(
                 DetailSection.Playlists(
-                    playlistTreeRepository.pinnedFirst(
-                        listSettings.playlistSort.playlists(children)
-                    )
-                )
+                    if (playlist.uid == PlaylistGroup.Kind.AUTO.uid) {
+                        // Automatic playlists have a fixed order.
+                        children
+                    } else {
+                        playlistTreeRepository.pinnedFirst(
+                            listSettings.playlistSort.playlists(children),
+                        )
+                    },
+                ),
             )
         }
         val songs = playlistSortRepository.songs(playlist)

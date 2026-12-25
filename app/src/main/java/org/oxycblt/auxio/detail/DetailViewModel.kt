@@ -43,8 +43,8 @@ import org.oxycblt.auxio.list.sort.Sort
 import org.oxycblt.auxio.music.MusicRepository
 import org.oxycblt.auxio.music.MusicSettings
 import org.oxycblt.auxio.music.MusicType
-import org.oxycblt.auxio.music.auto.AutoPlaylist
 import org.oxycblt.auxio.music.rating.rating
+import org.oxycblt.auxio.music.smart.isFilledByApp
 import org.oxycblt.auxio.music.tags.composers
 import org.oxycblt.auxio.music.tags.grouping
 import org.oxycblt.auxio.music.tags.moods
@@ -282,6 +282,9 @@ constructor(
      * @return The songs of the descendants of a library playlist, otherwise its own songs.
      */
     fun songsOf(playlist: Playlist) = playlistTreeRepository.songsOf(playlist)
+
+    /** Get the [Song]s shown for [playlist], in the order they are shown in. */
+    fun sortedSongsOf(playlist: Playlist) = playlistSortRepository.songs(playlist)
 
     val playlistSongSort: Sort
         get() =
@@ -886,11 +889,13 @@ constructor(
                 playlistSongInstructions,
                 null,
             ) {
-                // Automatic and library playlists cannot be edited, so they only get the sort
+                // Automatic, smart and library playlists cannot be edited, so they only get the
+                // sort
                 // button.
                 val parent = playlist?.parent
                 if (
-                    parent is AutoPlaylist || parent?.let(playlistTreeRepository::isLibrary) == true
+                    parent?.isFilledByApp == true ||
+                        parent?.let(playlistTreeRepository::isLibrary) == true
                 ) {
                     SortHeader(it)
                 } else {

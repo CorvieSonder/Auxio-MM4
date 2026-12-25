@@ -1,0 +1,63 @@
+<?xml version="1.0" encoding="utf-8"?>
+<androidx.coordinatorlayout.widget.CoordinatorLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    xmlns:tools="http://schemas.android.com/tools"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="?attr/colorSurface"
+    android:transitionGroup="true"
+    tools:context=".music.smart.SmartEditorFragment">
+
+    <org.oxycblt.auxio.ui.CoordinatorAppBarLayout
+        android:id="@+id/smart_appbar"
+        style="@style/Widget.Auxio.AppBarLayout"
+        app:liftOnScroll="true"
+        app:liftOnScrollTargetViewId="@id/smart_rules">
+
+        <org.oxycblt.auxio.ui.AuxioToolbar
+            android:id="@+id/smart_toolbar"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            app:menu="@menu/toolbar_edit"
+            app:navigationIcon="@drawable/ic_back_24"
+            tools:title="@string/lbl_new_smart_playlist" />
+
+        <com.google.android.material.textfield.TextInputLayout
+            android:id="@+id/smart_name_layout"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginHorizontal="@dimen/spacing_medium"
+            android:hint="@string/lbl_name">
+
+            <com.google.android.material.textfield.TextInputEditText
+                android:id="@+id/smart_name"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:imeOptions="actionDone"
+                android:inputType="textCapSentences"
+                android:maxLines="1" />
+
+        </com.google.android.material.textfield.TextInputLayout>
+
+        <TextView
+            android:id="@+id/smart_count"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:accessibilityLiveRegion="polite"
+            android:paddingHorizontal="@dimen/spacing_medium"
+            android:paddingVertical="@dimen/spacing_small"
+            android:textAppearance="@style/TextAppearance.Auxio.BodyMedium"
+            tools:text="81 songs" />
+
+    </org.oxycblt.auxio.ui.CoordinatorAppBarLayout>
+
+    <androidx.recyclerview.widget.RecyclerView
+        android:id="@+id/smart_rules"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:clipToPadding="false"
+        app:layoutManager="androidx.recyclerview.widget.LinearLayoutManager"
+        app:layout_behavior="com.google.android.material.appbar.AppBarLayout$ScrollingViewBehavior"
+        tools:listitem="@layout/item_smart_rule" />
+
+</androidx.coordinatorlayout.widget.CoordinatorLayout>

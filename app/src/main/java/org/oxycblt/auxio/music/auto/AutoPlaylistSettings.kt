@@ -33,6 +33,10 @@ interface AutoPlaylistSettings : Settings<AutoPlaylistSettings.Listener> {
     val recentlyAddedDays: Int
     /** The lowest [Rating] a song must have to be in the rated playlist. */
     val ratedMinimum: Rating
+    /** Whether to gather the automatic playlists in a folder if there are several. */
+    val groupAutoPlaylists: Boolean
+    /** Whether to gather the top-level smart playlists in a folder if there are several. */
+    val groupSmartPlaylists: Boolean
 
     interface Listener {
         /** Called when a setting that changes the automatic playlists has changed. */
@@ -56,15 +60,22 @@ class AutoPlaylistSettingsImpl @Inject constructor(@ApplicationContext context: 
     override val ratedMinimum: Rating
         get() =
             Rating.fromHalfStars(
-                sharedPreferences.getInt(getString(R.string.set_key_auto_rated_minimum), 8)
+                sharedPreferences.getInt(getString(R.string.set_key_auto_rated_minimum), 8),
             ) ?: Rating(8)
+
+    override val groupAutoPlaylists: Boolean
+        get() = sharedPreferences.getBoolean(getString(R.string.set_key_auto_group), true)
+
+    override val groupSmartPlaylists: Boolean
+        get() = sharedPreferences.getBoolean(getString(R.string.set_key_smart_group), true)
 
     override fun onSettingChanged(key: String, listener: AutoPlaylistSettings.Listener) {
         when (key) {
             getString(R.string.set_key_auto_playlists),
             getString(R.string.set_key_auto_recent_days),
-            getString(R.string.set_key_auto_rated_minimum) ->
-                listener.onAutoPlaylistSettingsChanged()
+            getString(R.string.set_key_auto_rated_minimum),
+            getString(R.string.set_key_auto_group),
+            getString(R.string.set_key_smart_group) -> listener.onAutoPlaylistSettingsChanged()
         }
     }
 }

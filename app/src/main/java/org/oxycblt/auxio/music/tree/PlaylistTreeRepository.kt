@@ -28,6 +28,10 @@ import kotlinx.coroutines.withContext
 import org.oxycblt.auxio.list.sort.Sort
 import org.oxycblt.auxio.music.MusicRepository
 import org.oxycblt.auxio.music.auto.AutoPlaylist
+import org.oxycblt.auxio.music.auto.AutoPlaylistRepository
+import org.oxycblt.auxio.music.auto.PlaylistGroup
+import org.oxycblt.auxio.music.smart.SmartPlaylist
+import org.oxycblt.auxio.music.smart.isFilledByApp
 import org.oxycblt.musikr.Music
 import org.oxycblt.musikr.Playlist
 import org.oxycblt.musikr.Song
@@ -191,6 +195,7 @@ class PlaylistTreeRepositoryImpl
 constructor(
     private val playlistTreeDao: PlaylistTreeDao,
     private val musicRepository: MusicRepository,
+    private val autoPlaylistRepository: AutoPlaylistRepository,
 ) : PlaylistTreeRepository {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val listeners = mutableListOf<PlaylistTreeRepository.Listener>()
@@ -234,7 +239,7 @@ constructor(
                 }
             L.d(
                 "Loaded ${loaded.size} nested playlists, ${loadedPins.size} pins and " +
-                    "${loadedLibraries.size} library playlists"
+                    "${loadedLibraries.size} library playlists",
             )
             withContext(Dispatchers.Main) {
                 // Moves and pins made while loading take priority over the persisted ones.
@@ -261,7 +266,7 @@ constructor(
     override fun setPinned(playlists: List<Playlist>, pinned: Boolean) {
         val changed =
             playlists
-                .filter { it !is AutoPlaylist }
+                .filter { it !is AutoPlaylist && it !is PlaylistGroup }
                 .map { it.uid }
                 .filter { (it in pins) != pinned }
         if (changed.isEmpty()) {
@@ -292,7 +297,7 @@ constructor(
     override fun setLibrary(playlists: List<Playlist>, library: Boolean) {
         val changed =
             playlists
-                .filter { it !is AutoPlaylist }
+                .filter { !it.isFilledByApp }
                 .map { it.uid }
                 .filter { (it in libraries) != library }
         if (changed.isEmpty()) {
@@ -341,6 +346,12 @@ constructor(
 
     override fun childrenOf(playlist: Playlist?): List<Playlist> {
         val library = musicRepository.library ?: return listOf()
+        if (playlist is PlaylistGroup) {
+            return when (playlist.kind) {
+                PlaylistGroup.Kind.AUTO -> autoPlaylistRepository.playlists(library)
+                PlaylistGroup.Kind.SMART -> childrenOf(null).filterIsInstance<SmartPlaylist>()
+            }
+        }
         return library.playlists.filter { parentOf(it)?.uid == playlist?.uid }
     }
 
@@ -374,8 +385,12 @@ constructor(
     }
 
     override fun canMove(playlist: Playlist, parent: Playlist?): Boolean {
-        if (playlist is AutoPlaylist || parent is AutoPlaylist) {
+        if (playlist is AutoPlaylist || playlist is PlaylistGroup) {
             // Automatic playlists are not part of the tree.
+            return false
+        }
+        if (parent?.isFilledByApp == true) {
+            // Only playlists that the user fills can hold others.
             return false
         }
         if (parent == null) {
