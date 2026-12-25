@@ -21,6 +21,7 @@ package org.oxycblt.auxio.music.smart
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertThrows
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class SmartRuleFileTest {
@@ -46,6 +47,14 @@ class SmartRuleFileTest {
         val again = SmartRuleFile.plan(json, saved)
         assertEquals(0, again.added.size)
         assertEquals(saved.map { it.uid }, again.replaced.map { it.uid })
+    }
+
+    @Test
+    fun export_isPlainAscii() {
+        val name = "Café 演歌 \uD83C\uDFB5"
+        val text = SmartRuleFile.toText(SmartRuleFile.toJson(listOf(saved(name))))
+        assertTrue(text.all { it.code < 128 })
+        assertEquals(name, SmartRuleFile.plan(JSONObject(text), listOf()).added.single().name)
     }
 
     @Test

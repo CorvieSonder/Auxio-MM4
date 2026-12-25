@@ -59,29 +59,32 @@ class SmartMatcher<T>(private val tagsOf: (T, SmartField) -> List<String>) {
 
     private fun compile(condition: SmartRule.Condition): (T) -> Boolean {
         val field = condition.field
-        val values = condition.values.map(SmartText::fold)
-        fun anyTag(matches: (tag: String, value: String) -> Boolean): (T) -> Boolean {
+        fun anyTag(
+            fold: (String) -> String,
+            matches: (tag: String, value: String) -> Boolean,
+        ): (T) -> Boolean {
+            val values = condition.values.map(fold)
             // Songs share a small number of tags, so each tag is only compared once.
             val known = HashMap<String, Boolean>()
             return { item ->
                 tagsOf(item, field).any { tag ->
                     known.getOrPut(tag) {
-                        val folded = SmartText.fold(tag)
+                        val folded = fold(tag)
                         values.any { matches(folded, it) }
                     }
                 }
             }
         }
-        val equal = { tag: String, value: String -> tag == value }
-        val contains = { tag: String, value: String -> tag.contains(value) }
-        val startsWith = { tag: String, value: String -> tag.startsWith(value) }
+        fun equal() = anyTag(SmartText::foldForEqual) { tag, value -> tag == value }
+        fun contains() = anyTag(SmartText::fold) { tag, value -> tag.contains(value) }
+        fun startsWith() = anyTag(SmartText::foldForStart) { tag, value -> tag.startsWith(value) }
         return when (condition.operator) {
-            SmartOperator.IS -> anyTag(equal)
-            SmartOperator.IS_NOT -> not(anyTag(equal))
-            SmartOperator.CONTAINS -> anyTag(contains)
-            SmartOperator.NOT_CONTAINS -> not(anyTag(contains))
-            SmartOperator.STARTS_WITH -> anyTag(startsWith)
-            SmartOperator.NOT_STARTS_WITH -> not(anyTag(startsWith))
+            SmartOperator.IS -> equal()
+            SmartOperator.IS_NOT -> not(equal())
+            SmartOperator.CONTAINS -> contains()
+            SmartOperator.NOT_CONTAINS -> not(contains())
+            SmartOperator.STARTS_WITH -> startsWith()
+            SmartOperator.NOT_STARTS_WITH -> not(startsWith())
             SmartOperator.IS_MISSING -> { item ->
                 tagsOf(item, field).isEmpty()
             }
@@ -95,9 +98,9 @@ class SmartMatcher<T>(private val tagsOf: (T, SmartField) -> List<String>) {
 }
 
 /**
- * The text rules of smart playlists. They follow MediaMonkey 4, which compares text with the
- * Windows function CompareStringW: upper and lower case are the same, letters with and without
- * accents are not.
+ * The text rules of smart playlists. They follow MediaMonkey 4 (tested with 4.1.31): upper and
+ * lower case are the same, letters with and without accents are not, and neither are full and half
+ * width. Two letters also match the way they are spelled out, but not in every kind of comparison.
  */
 object SmartText {
     /** Bring [text] into a form in which two texts that count as the same are equal. */
@@ -108,4 +111,10 @@ object SmartText {
             composed.forEach { append(it.uppercaseChar().lowercaseChar()) }
         }
     }
+
+    /** Like [fold], for checking whether two texts are equal. */
+    fun foldForEqual(text: String) = foldForStart(text).replace("ß", "ss")
+
+    /** Like [fold], for checking whether a text starts with another one. */
+    fun foldForStart(text: String) = fold(text).replace("æ", "ae")
 }

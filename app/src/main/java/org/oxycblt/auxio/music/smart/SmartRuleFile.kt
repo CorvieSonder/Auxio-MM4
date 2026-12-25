@@ -21,6 +21,7 @@ package org.oxycblt.auxio.music.smart
 import android.content.Context
 import android.net.Uri
 import dagger.hilt.android.qualifiers.ApplicationContext
+import java.util.Locale
 import javax.inject.Inject
 import org.json.JSONArray
 import org.json.JSONObject
@@ -55,7 +56,7 @@ constructor(
             smartPlaylistRepository.load()
             val saved = smartPlaylistRepository.saved
             val stream = requireNotNull(context.contentResolver.openOutputStream(uri, "wt"))
-            stream.use { it.write(toJson(saved).toString(2).toByteArray()) }
+            stream.use { it.write(toText(toJson(saved)).toByteArray()) }
             saved.size
         } catch (e: Exception) {
             L.e("Unable to export smart playlist rules")
@@ -112,6 +113,18 @@ constructor(
                 .put("format", FORMAT)
                 .put("version", VERSION)
                 .put("playlists", playlists)
+        }
+
+        /**
+         * Turn the contents of a file into text that only has ASCII characters. MediaMonkey's
+         * scripts have no reliable way to read anything else.
+         */
+        fun toText(json: JSONObject) = buildString {
+            for (char in json.toString(2)) {
+                // Other characters only appear inside of strings, where they can be escaped.
+                if (char.code < 128) append(char)
+                else append("\\u%04x".format(Locale.ROOT, char.code))
+            }
         }
 
         /** Compare the contents of a file with the smart playlists that exist. */

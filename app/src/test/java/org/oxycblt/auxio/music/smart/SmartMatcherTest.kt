@@ -89,6 +89,21 @@ class SmartMatcherTest {
     }
 
     @Test
+    fun letterPairs_followMediaMonkey() {
+        fun matches(operator: SmartOperator, tag: String, value: String) =
+            SmartMatcher<String> { item, _ -> listOf(item) }
+                .filter(listOf(tag), all(genre(operator, value)))
+                .isNotEmpty()
+        assertEquals(true, matches(SmartOperator.IS, "Straße", "STRASSE"))
+        assertEquals(false, matches(SmartOperator.CONTAINS, "Straße", "strasse"))
+        assertEquals(false, matches(SmartOperator.STARTS_WITH, "Straße", "strass"))
+        assertEquals(true, matches(SmartOperator.IS, "Æon", "aeon"))
+        assertEquals(false, matches(SmartOperator.CONTAINS, "Æon", "aeon"))
+        assertEquals(true, matches(SmartOperator.STARTS_WITH, "Æon", "ae"))
+        assertEquals(false, matches(SmartOperator.IS, "Ø", "o"))
+    }
+
+    @Test
     fun groups_nest() {
         val rock = genre(SmartOperator.IS, "Rock")
         val live = grouping(SmartOperator.CONTAINS, "live")
