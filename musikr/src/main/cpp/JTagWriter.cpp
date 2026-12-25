@@ -54,6 +54,24 @@ TagLib::String toTagLibString(JNIEnv *env, jstring jString) {
     return result;
 }
 
+/**
+ * Whether a file holds MP3 audio. TagLib opens every file as MPEG, and an ID3v2 tag at the start of
+ * another format can make it unplayable.
+ */
+bool isMp3(TagLib::MPEG::File &file) {
+    TagLib::offset_t start =
+            file.hasID3v2Tag() ?
+                    file.ID3v2Tag()->header()->completeTagSize() : 0;
+    file.seek(start);
+    const TagLib::ByteVector head = file.readBlock(12);
+    if (head.startsWith("fLaC") || head.startsWith("OggS")
+            || head.startsWith("RIFF") || head.startsWith("\x1A\x45\xDF\xA3")
+            || head.containsAt("ftyp", 4)) {
+        return false;
+    }
+    return file.firstFrameOffset() >= 0;
+}
+
 bool sameText(const TagLib::String &a, const TagLib::String &b) {
     return a.upper() == b.upper();
 }
@@ -192,7 +210,7 @@ Java_org_oxycblt_musikr_metadata_TagWriterJNI_writeId3Native(JNIEnv *env,
         TagLib::ID3v2::Version version = TagLib::ID3v2::v3;
         {
             TagLib::MPEG::File file(pathCopy.c_str(), false);
-            if (!file.isValid()) {
+            if (!file.isValid() || !isMp3(file)) {
                 LOGE("Not a writable MPEG file: %s", pathCopy.c_str());
                 return RESULT_UNSUPPORTED;
             }
