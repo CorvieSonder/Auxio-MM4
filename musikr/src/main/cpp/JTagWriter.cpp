@@ -24,6 +24,7 @@
 #include "taglib/id3v2tag.h"
 #include "taglib/id3v2header.h"
 #include "taglib/mpegfile.h"
+#include "taglib/mpegheader.h"
 #include "taglib/popularimeterframe.h"
 #include "taglib/textidentificationframe.h"
 
@@ -75,7 +76,9 @@ bool isMp3(TagLib::MPEG::File &file) {
             || head.containsAt("ftyp", 4)) {
         return false;
     }
-    return file.firstFrameOffset() >= 0;
+    const TagLib::offset_t frame = file.firstFrameOffset();
+    // TagLib also reads raw AAC as MPEG.
+    return frame >= 0 && !TagLib::MPEG::Header(&file, frame, false).isADTS();
 }
 
 bool sameText(const TagLib::String &a, const TagLib::String &b) {

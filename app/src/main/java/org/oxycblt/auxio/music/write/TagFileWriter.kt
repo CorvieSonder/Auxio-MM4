@@ -19,6 +19,7 @@
 package org.oxycblt.auxio.music.write
 
 import android.content.Context
+import android.widget.Toast
 import dagger.Lazy
 import dagger.hilt.android.qualifiers.ApplicationContext
 import javax.inject.Inject
@@ -98,6 +99,7 @@ constructor(
         heldBack = null
         val done = mutableSetOf<Music.UID>()
         var failed = 0
+        val unsupportedFormats = sortedSetOf<String>()
         for ((uid, edit) in edits) {
             if (uid == playing) {
                 L.d("Holding back the write of $uid until playback moves on")
@@ -112,6 +114,9 @@ constructor(
                 }
                 TagWriter.Result.Unsupported -> {
                     L.w("Cannot write tags into ${song.path}, skipping")
+                    unsupportedFormats.add(
+                        song.path.name.orEmpty().substringAfterLast('.', "?").uppercase(),
+                    )
                     done.add(uid)
                 }
                 is TagWriter.Result.Failed -> {
@@ -128,6 +133,17 @@ constructor(
             val written = pending.filter { it.uid in done }
             if (written.isNotEmpty()) {
                 source.markWritten(written)
+            }
+        }
+        if (unsupportedFormats.isNotEmpty()) {
+            withContext(Dispatchers.Main) {
+                val formats = unsupportedFormats.joinToString()
+                Toast.makeText(
+                        context,
+                        context.getString(R.string.err_write_tags_format, formats),
+                        Toast.LENGTH_LONG,
+                    )
+                    .show()
             }
         }
         if (failed > 0) {
