@@ -312,6 +312,13 @@
     <string name="lbl_smart_import_confirm">Import smart playlists?</string>
     <string name="lng_smart_import_plan">New: %1$d\nReplaced: %2$d</string>
     <string name="lng_smart_import_skipped">Left out, because their rules are not supported: %s</string>
+    <string name="lng_smart_import_losses">These playlists would lose rules that are not in the file:</string>
+    <!-- Playlist name, rules. For example "Favorites: Genre is Rock" -->
+    <string name="fmt_smart_import_loss">%1$s: %2$s</string>
+    <!-- A rule that is turned off. For example "Genre is Rock (off)" -->
+    <string name="fmt_smart_off">%s (off)</string>
+    <string name="lbl_smart_import_all">Import all</string>
+    <string name="lbl_smart_import_skip">Skip these</string>
     <string name="lng_smart_exported">Smart playlists exported: %d</string>
     <string name="lng_smart_imported">Smart playlists imported: %d</string>
     <string name="err_smart_file">Unable to use this file</string>

@@ -34,6 +34,7 @@ import org.oxycblt.auxio.R
 import org.oxycblt.auxio.music.MusicViewModel
 import org.oxycblt.auxio.music.smart.SmartPlaylistViewModel
 import org.oxycblt.auxio.music.smart.SmartRuleFile
+import org.oxycblt.auxio.music.smart.describe
 import org.oxycblt.auxio.music.tree.FolderMessage
 import org.oxycblt.auxio.music.tree.PlaylistFolderViewModel
 import org.oxycblt.auxio.settings.BasePreferenceFragment
@@ -102,12 +103,42 @@ class MusicPreferenceFragment : BasePreferenceFragment(R.xml.preferences_music) 
                 "\n\n" +
                     getString(R.string.lng_smart_import_skipped, plan.skipped.joinToString(", "))
             }
-        MaterialAlertDialogBuilder(requireContext())
-            .setTitle(R.string.lbl_smart_import_confirm)
-            .setMessage(summary + skipped)
-            .setPositiveButton(R.string.lbl_import) { _, _ -> smartModel.applyImport(plan) }
-            .setNegativeButton(R.string.lbl_cancel, null)
-            .show()
+        val dialog =
+            MaterialAlertDialogBuilder(requireContext())
+                .setTitle(R.string.lbl_smart_import_confirm)
+                .setNegativeButton(R.string.lbl_cancel, null)
+        if (plan.losses.isEmpty()) {
+            dialog.setMessage(summary + skipped).setPositiveButton(R.string.lbl_import) { _, _ ->
+                smartModel.applyImport(plan)
+            }
+        } else {
+            val losses = plan.losses.joinToString("\n", transform = ::describeLoss)
+            dialog
+                .setMessage(
+                    summary +
+                        skipped +
+                        "\n\n" +
+                        getString(R.string.lng_smart_import_losses) +
+                        "\n" +
+                        losses,
+                )
+                .setPositiveButton(R.string.lbl_smart_import_all) { _, _ ->
+                    smartModel.applyImport(plan)
+                }
+                .setNeutralButton(R.string.lbl_smart_import_skip) { _, _ ->
+                    smartModel.applyImport(plan.withoutLosses())
+                }
+        }
+        dialog.show()
+    }
+
+    private fun describeLoss(loss: SmartRuleFile.Loss): String {
+        val conditions =
+            loss.conditions.joinToString("; ") {
+                val description = requireContext().describe(it)
+                if (it.disabled) getString(R.string.fmt_smart_off, description) else description
+            }
+        return getString(R.string.fmt_smart_import_loss, loss.name, conditions)
     }
 
     private fun showSmartMessage(message: SmartPlaylistViewModel.Message?) {

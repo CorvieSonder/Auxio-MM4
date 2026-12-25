@@ -93,6 +93,76 @@ class SmartRuleFileTest {
     }
 
     @Test
+    fun import_reportsLostRules() {
+        // The way MediaMonkey returns rules with a genre it does not have and one turned off.
+        val old =
+            saved(
+                "Old name",
+                """{"version":1,"all":[{"is":{"genre":["Blues","No Such Genre"]}},
+                    {"any":[{"contains":{"grouping":"live"}},{"isMissing":{"grouping":true}}],
+                    "disabled":true}]}""",
+                mmId = "1",
+            )
+        val other = saved("Rock", mmId = "2")
+        val plan =
+            SmartRuleFile.plan(
+                file(
+                    """{"name":"New name","mmId":"1",
+                        "rules":{"version":1,"all":[{"is":{"genre":["Blues"]}}]}}""",
+                    """{"name":"Rock","mmId":"2","rules":$rock}""",
+                    """{"name":"Pop","mmId":"3","rules":$pop}""",
+                ),
+                listOf(old, other),
+            )
+        val loss = plan.losses.single()
+        assertEquals(old.uid, loss.uid)
+        assertEquals("Old name", loss.name)
+        assertEquals(
+            listOf(
+                SmartRule.Condition(SmartField.GENRE, SmartOperator.IS, listOf("No Such Genre")),
+                SmartRule.Condition(
+                    SmartField.GROUPING,
+                    SmartOperator.CONTAINS,
+                    listOf("live"),
+                    disabled = true,
+                ),
+                SmartRule.Condition(
+                    SmartField.GROUPING,
+                    SmartOperator.IS_MISSING,
+                    disabled = true,
+                ),
+            ),
+            loss.conditions,
+        )
+        val rest = plan.withoutLosses()
+        assertEquals(listOf(other.uid), rest.replaced.map { it.uid })
+        assertEquals(listOf("Pop"), rest.added.map { it.name })
+        assertEquals(0, rest.losses.size)
+    }
+
+    @Test
+    fun import_ignoresRulesWrittenDifferently() {
+        // MediaMonkey has its own upper and lower case for genres, writes a single genre as a list,
+        // and has one condition for each grouping.
+        val old =
+            saved(
+                "A",
+                """{"version":1,"all":[{"is":{"genre":"blues"}},
+                    {"is":{"grouping":["Live","Demo"]}}]}""",
+            )
+        val plan =
+            SmartRuleFile.plan(
+                file(
+                    """{"name":"A","rules":{"version":1,"all":[{"is":{"genre":["Blues"]}},
+                        {"any":[{"is":{"grouping":"Live"}},{"is":{"grouping":"Demo"}}]}]}}""",
+                ),
+                listOf(old),
+            )
+        assertEquals(listOf(old.uid), plan.replaced.map { it.uid })
+        assertEquals(0, plan.losses.size)
+    }
+
+    @Test
     fun import_rejectsOtherFiles() {
         assertThrows(IllegalArgumentException::class.java) {
             SmartRuleFile.plan(JSONObject("""{"playlists":[]}"""), listOf())
