@@ -80,6 +80,12 @@
 
     <string name="lbl_genre">Genre</string>
     <string name="lbl_genres">Genres</string>
+    <string name="lbl_composer">Composer</string>
+    <string name="lbl_composers">Composers</string>
+    <string name="lbl_moods">Moods</string>
+    <string name="lbl_mood">Mood</string>
+    <string name="lbl_groupings">Groupings</string>
+    <string name="lbl_grouping">Grouping</string>
 
     <string name="lbl_playlist">Playlist</string>
     <string name="lbl_playlists">Playlists</string>
@@ -278,6 +284,9 @@
     <string name="lng_empty_albums">Your albums will show up here.</string>
     <string name="lng_empty_artists">Your artists will show up here.</string>
     <string name="lng_empty_genres">Your genres will show up here.</string>
+    <string name="lng_empty_composers">Your composers will show up here.</string>
+    <string name="lng_empty_moods">Your moods will show up here.</string>
+    <string name="lng_empty_groupings">Your groupings will show up here.</string>
     <string name="lng_empty_playlists">Your playlists will show up here.</string>
     <string name="lng_hidden_playlists">There are no playlists of the types you chose to show.</string>
     <string name="lng_file_picker">Load music from the folders that you select. Slower, but more reliable. Requires the vanilla file manager app to be installed.</string>
@@ -455,6 +464,9 @@
     <string name="desc_album_cover">Album cover for %s</string>
     <string name="desc_artist_image">Artist image for %s</string>
     <string name="desc_genre_image">Genre image for %s</string>
+    <string name="desc_composer_image">Composer image for %s</string>
+    <string name="desc_mood_image">Mood image for %s</string>
+    <string name="desc_grouping_image">Grouping image for %s</string>
     <string name="desc_playlist_image">Playlist image for %s</string>
     <string name="desc_selection_image">Selection image</string>
 

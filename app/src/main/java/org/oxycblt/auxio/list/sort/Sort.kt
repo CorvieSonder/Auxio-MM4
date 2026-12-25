@@ -23,7 +23,10 @@ import org.oxycblt.auxio.R
 import org.oxycblt.auxio.music.rating.rating
 import org.oxycblt.musikr.Album
 import org.oxycblt.musikr.Artist
+import org.oxycblt.musikr.Composer
 import org.oxycblt.musikr.Genre
+import org.oxycblt.musikr.Grouping
+import org.oxycblt.musikr.Mood
 import org.oxycblt.musikr.Playlist
 import org.oxycblt.musikr.Song
 
@@ -86,6 +89,42 @@ data class Sort(val mode: Mode, val direction: Direction) {
     }
 
     /**
+     * Sort a list of [Composer]s.
+     *
+     * @param composers The list of [Composer]s.
+     * @return A new list of [Composer]s sorted by this [Sort]'s configuration.
+     */
+    fun composers(composers: Collection<Composer>): List<Composer> {
+        val mutable = composers.toMutableList()
+        mode.sortComposers(mutable, direction)
+        return mutable
+    }
+
+    /**
+     * Sort a list of [Mood]s.
+     *
+     * @param moods The list of [Mood]s.
+     * @return A new list of [Mood]s sorted by this [Sort]'s configuration.
+     */
+    fun moods(moods: Collection<Mood>): List<Mood> {
+        val mutable = moods.toMutableList()
+        mode.sortMoods(mutable, direction)
+        return mutable
+    }
+
+    /**
+     * Sort a list of [Grouping]s.
+     *
+     * @param groupings The list of [Grouping]s.
+     * @return A new list of [Grouping]s sorted by this [Sort]'s configuration.
+     */
+    fun groupings(groupings: Collection<Grouping>): List<Grouping> {
+        val mutable = groupings.toMutableList()
+        mode.sortGroupings(mutable, direction)
+        return mutable
+    }
+
+    /**
      * Sort a list of [Playlist]s.
      *
      * @param playlists The list of [Playlist]s.
@@ -137,6 +176,18 @@ data class Sort(val mode: Mode, val direction: Direction) {
             throw NotImplementedError("Sorting playlists is not supported for this mode")
         }
 
+        fun sortComposers(composers: MutableList<Composer>, direction: Direction) {
+            throw NotImplementedError("Sorting composers is not supported for this mode")
+        }
+
+        fun sortMoods(moods: MutableList<Mood>, direction: Direction) {
+            throw NotImplementedError("Sorting moods is not supported for this mode")
+        }
+
+        fun sortGroupings(groupings: MutableList<Grouping>, direction: Direction) {
+            throw NotImplementedError("Sorting groupings is not supported for this mode")
+        }
+
         data object ByName : Mode {
             override val intCode = IntegerTable.SORT_BY_NAME
             override val stringRes = R.string.lbl_name
@@ -168,6 +219,33 @@ data class Sort(val mode: Mode, val direction: Direction) {
                     Direction.DESCENDING -> genres.sortByDescending { it.name }
                 }
             }
+
+            override fun sortComposers(composers: MutableList<Composer>, direction: Direction) {
+                when (direction) {
+                    Direction.ASCENDING -> composers.sortBy { it.name }
+                    Direction.DESCENDING -> composers.sortByDescending { it.name }
+                }
+            }
+
+            override fun sortMoods(moods: MutableList<Mood>, direction: Direction) {
+                when (direction) {
+                    Direction.ASCENDING -> moods.sortBy { it.name }
+                    Direction.DESCENDING -> moods.sortByDescending { it.name }
+                }
+            }
+
+            override fun sortGroupings(groupings: MutableList<Grouping>, direction: Direction) {
+                // Decade groupings (ex. "1980s") come first in date order, then the rest by name.
+                val comparator =
+                    compareBy<Grouping> { it.decade ?: Int.MAX_VALUE }.thenBy { it.name }
+                when (direction) {
+                    Direction.ASCENDING -> groupings.sortWith(comparator)
+                    Direction.DESCENDING -> groupings.sortWith(comparator.reversed())
+                }
+            }
+
+            private val Grouping.decade: Int?
+                get() = DECADE_REGEX.matchEntire(name.raw)?.groupValues?.get(1)?.toIntOrNull()
 
             override fun sortPlaylists(playlists: MutableList<Playlist>, direction: Direction) {
                 when (direction) {
@@ -281,6 +359,30 @@ data class Sort(val mode: Mode, val direction: Direction) {
                 }
             }
 
+            override fun sortComposers(composers: MutableList<Composer>, direction: Direction) {
+                composers.sortBy { it.name }
+                when (direction) {
+                    Direction.ASCENDING -> composers.sortBy { it.durationMs }
+                    Direction.DESCENDING -> composers.sortByDescending { it.durationMs }
+                }
+            }
+
+            override fun sortMoods(moods: MutableList<Mood>, direction: Direction) {
+                moods.sortBy { it.name }
+                when (direction) {
+                    Direction.ASCENDING -> moods.sortBy { it.durationMs }
+                    Direction.DESCENDING -> moods.sortByDescending { it.durationMs }
+                }
+            }
+
+            override fun sortGroupings(groupings: MutableList<Grouping>, direction: Direction) {
+                groupings.sortBy { it.name }
+                when (direction) {
+                    Direction.ASCENDING -> groupings.sortBy { it.durationMs }
+                    Direction.DESCENDING -> groupings.sortByDescending { it.durationMs }
+                }
+            }
+
             override fun sortPlaylists(playlists: MutableList<Playlist>, direction: Direction) {
                 playlists.sortBy { it.name }
                 when (direction) {
@@ -315,6 +417,30 @@ data class Sort(val mode: Mode, val direction: Direction) {
                 when (direction) {
                     Direction.ASCENDING -> genres.sortBy { it.songs.size }
                     Direction.DESCENDING -> genres.sortByDescending { it.songs.size }
+                }
+            }
+
+            override fun sortComposers(composers: MutableList<Composer>, direction: Direction) {
+                composers.sortBy { it.name }
+                when (direction) {
+                    Direction.ASCENDING -> composers.sortBy { it.songs.size }
+                    Direction.DESCENDING -> composers.sortByDescending { it.songs.size }
+                }
+            }
+
+            override fun sortMoods(moods: MutableList<Mood>, direction: Direction) {
+                moods.sortBy { it.name }
+                when (direction) {
+                    Direction.ASCENDING -> moods.sortBy { it.songs.size }
+                    Direction.DESCENDING -> moods.sortByDescending { it.songs.size }
+                }
+            }
+
+            override fun sortGroupings(groupings: MutableList<Grouping>, direction: Direction) {
+                groupings.sortBy { it.name }
+                when (direction) {
+                    Direction.ASCENDING -> groupings.sortBy { it.songs.size }
+                    Direction.DESCENDING -> groupings.sortByDescending { it.songs.size }
                 }
             }
 
@@ -448,3 +574,6 @@ data class Sort(val mode: Mode, val direction: Direction) {
         }
     }
 }
+
+/** Matches decade groupings like "1980s"; the group is the decade's first year. */
+private val DECADE_REGEX = Regex("""(\d{4})s""")

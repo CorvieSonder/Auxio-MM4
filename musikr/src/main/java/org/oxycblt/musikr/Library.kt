@@ -30,6 +30,9 @@ interface Library {
     val albums: Collection<Album>
     val artists: Collection<Artist>
     val genres: Collection<Genre>
+    val composers: Collection<Composer>
+    val moods: Collection<Mood>
+    val groupings: Collection<Grouping>
     val playlists: Collection<Playlist>
 
     /**
@@ -78,6 +81,30 @@ interface Library {
      * @return the genre if found, null otherwise
      */
     fun findGenre(uid: Music.UID): Genre?
+
+    /**
+     * Find a [Composer] by it's [Music.UID]
+     *
+     * @param uid the [Music.UID] of the composer
+     * @return the composer if found, null otherwise
+     */
+    fun findComposer(uid: Music.UID): Composer?
+
+    /**
+     * Find a [Mood] by it's [Music.UID]
+     *
+     * @param uid the [Music.UID] of the mood
+     * @return the mood if found, null otherwise
+     */
+    fun findMood(uid: Music.UID): Mood?
+
+    /**
+     * Find a [Grouping] by it's [Music.UID]
+     *
+     * @param uid the [Music.UID] of the grouping
+     * @return the grouping if found, null otherwise
+     */
+    fun findGrouping(uid: Music.UID): Grouping?
 
     /**
      * Find a [Playlist] by it's [Music.UID]
