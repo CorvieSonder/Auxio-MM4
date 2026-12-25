@@ -25,6 +25,10 @@
         android:icon="@drawable/ic_mood_24"
         android:title="@string/lbl_edit_moods" />
     <item
+        android:id="@+id/action_edit_genres"
+        android:icon="@drawable/ic_genre_24"
+        android:title="@string/lbl_edit_genres" />
+    <item
         android:id="@+id/action_album_details"
         android:icon="@drawable/ic_album_24"
         android:title="@string/lbl_album_details" />

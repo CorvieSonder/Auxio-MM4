@@ -60,4 +60,7 @@ data class Interpretation(
 
     /** Moods that replace the tagged moods of songs, by song [Music.UID]. */
     val moodOverrides: Map<Music.UID, List<String>> = emptyMap(),
+
+    /** Genres that replace the tagged genres of songs, by song [Music.UID]. */
+    val genreOverrides: Map<Music.UID, List<String>> = emptyMap(),
 )

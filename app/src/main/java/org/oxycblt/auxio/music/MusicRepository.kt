@@ -25,10 +25,13 @@ import javax.inject.Inject
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.yield
 import org.oxycblt.auxio.image.covers.SettingCovers
 import org.oxycblt.auxio.music.MusicRepository.IndexingWorker
+import org.oxycblt.auxio.music.genre.GenreRepository
 import org.oxycblt.auxio.music.locations.LocationMode
 import org.oxycblt.auxio.music.mood.MoodRepository
 import org.oxycblt.auxio.music.shim.WriteOnlyMutableCache
@@ -150,6 +153,14 @@ interface MusicRepository {
     suspend fun editMoods(changes: Map<Song, List<String>?>)
 
     /**
+     * Change the genres of [Song]s. The library is rebuilt with the new genres, without reading any
+     * files.
+     *
+     * @param changes The new genres of each [Song]. Null resets a song to the genres in its file.
+     */
+    suspend fun editGenres(changes: Map<Song, List<String>?>)
+
+    /**
      * The moods in the file of a [Song], ignoring any edits.
      *
      * @param song The [Song] to read.
@@ -264,6 +275,7 @@ constructor(
     private val settingCovers: SettingCovers,
     private val musicSettings: MusicSettings,
     private val moodRepository: MoodRepository,
+    private val genreRepository: GenreRepository,
 ) : MusicRepository {
     private val updateListeners = mutableListOf<MusicRepository.UpdateListener>()
     private val indexingListeners = mutableListOf<MusicRepository.IndexingListener>()
@@ -354,7 +366,10 @@ constructor(
         withContext(Dispatchers.Main) { dispatchLibraryChange(device = false, user = true) }
     }
 
-    override suspend fun editMoods(changes: Map<Song, List<String>?>) {
+    /** Held while editing tags, so that an edit is never undone by another one's older library. */
+    private val tagEditMutex = Mutex()
+
+    override suspend fun editMoods(changes: Map<Song, List<String>?>) = tagEditMutex.withLock {
         val library = synchronized(this) { library ?: return }
         val separators = Separators.from(musicSettings.separators)
         val rows =
@@ -365,7 +380,19 @@ constructor(
             }
         L.d("Editing moods of ${rows.size} songs")
         val overrides = moodRepository.save(rows)
-        emitLibrary(library.withMoodOverrides(overrides))
+        emitLibrary(library.withTagOverrides(overrides, genreRepository.overrides()))
+    }
+
+    override suspend fun editGenres(changes: Map<Song, List<String>?>) = tagEditMutex.withLock {
+        val library = synchronized(this) { library ?: return }
+        val rows =
+            changes.entries.associate { (song, genres) ->
+                // Genres that match the file again need no edit.
+                song.uid to genres?.takeUnless { it == library.fileGenresOf(song) }
+            }
+        L.d("Editing genres of ${rows.size} songs")
+        val overrides = genreRepository.save(rows)
+        emitLibrary(library.withTagOverrides(moodRepository.overrides(), overrides))
     }
 
     override fun fileMoodsOf(song: Song): List<String> {
@@ -445,7 +472,13 @@ constructor(
             }
         L.d("FS: $fs")
         val storage = Storage(cache, covers, storedPlaylists)
-        val interpretation = Interpretation(nameFactory, separators, moodRepository.overrides())
+        val interpretation =
+            Interpretation(
+                nameFactory,
+                separators,
+                moodOverrides = moodRepository.overrides(),
+                genreOverrides = genreRepository.overrides(),
+            )
         val config = Config(fs, storage, interpretation)
         L.d("Running index...")
         val start = System.currentTimeMillis()

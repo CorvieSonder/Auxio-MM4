@@ -132,13 +132,26 @@ interface MutableLibrary : Library {
     fun fileExtrasOf(song: Song): Map<String, List<String>>
 
     /**
-     * Rebuild this library with the given moods in place of the tagged ones. No files are read.
+     * The genres of a [Song] exactly as they were read from its file, before any genre overrides.
      *
-     * @param overrides the moods of each overridden song, by song [Music.UID]. An empty list
-     *   removes all moods from that song. Songs not in the map keep their tagged moods.
+     * @param song the song to get the genres of
+     * @return the genres as read from the file, or an empty list if it has none
+     */
+    fun fileGenresOf(song: Song): List<String>
+
+    /**
+     * Rebuild this library with the given moods and genres in place of the tagged ones. No files
+     * are read. Overrides from an earlier call are dropped, so always give all of them.
+     *
+     * @param moods the moods of each overridden song, by song [Music.UID]. An empty list removes
+     *   all moods from that song. Songs not in the map keep their tagged moods.
+     * @param genres the genres of each overridden song, in the same form as [moods].
      * @return a new [MutableLibrary] with the overrides applied
      */
-    suspend fun withMoodOverrides(overrides: Map<Music.UID, List<String>>): MutableLibrary
+    suspend fun withTagOverrides(
+        moods: Map<Music.UID, List<String>>,
+        genres: Map<Music.UID, List<String>>,
+    ): MutableLibrary
 
     /**
      * Create a new [Playlist] with the given name and songs.

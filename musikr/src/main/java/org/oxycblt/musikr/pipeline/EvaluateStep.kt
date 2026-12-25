@@ -27,6 +27,7 @@ import org.oxycblt.musikr.MutableLibrary
 import org.oxycblt.musikr.graph.MusicGraph
 import org.oxycblt.musikr.model.LibraryFactory
 import org.oxycblt.musikr.model.MoodOverrideContext
+import org.oxycblt.musikr.model.withGenreOverride
 import org.oxycblt.musikr.model.withMoodOverride
 import org.oxycblt.musikr.playlist.db.StoredPlaylists
 import org.oxycblt.musikr.playlist.interpret.PlaylistInterpreter
@@ -66,7 +67,9 @@ private class EvaluateStepImpl(
                     val preSong = tagInterpreter.interpret(extracted)
                     preSongs.add(preSong)
                     builder.add(
-                        preSong.withMoodOverride(interpretation.moodOverrides, interpretation)
+                        preSong
+                            .withMoodOverride(interpretation.moodOverrides, interpretation)
+                            .withGenreOverride(interpretation.genreOverrides, interpretation),
                     )
                 }
                 is RawPlaylist -> builder.add(playlistInterpreter.interpret(extracted.file))

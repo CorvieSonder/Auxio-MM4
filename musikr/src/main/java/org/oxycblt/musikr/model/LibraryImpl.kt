@@ -76,12 +76,20 @@ internal data class LibraryImpl(
 
     override fun fileExtrasOf(song: Song) = fileSongMap[song.uid]?.extras ?: song.extras
 
-    override suspend fun withMoodOverrides(
-        overrides: Map<Music.UID, List<String>>
+    override fun fileGenresOf(song: Song) =
+        fileSongMap[song.uid]?.preGenres.orEmpty().mapNotNull { it.rawName }
+
+    override suspend fun withTagOverrides(
+        moods: Map<Music.UID, List<String>>,
+        genres: Map<Music.UID, List<String>>,
     ): MutableLibrary {
         val builder = MusicGraph.builder()
         for (preSong in moodContext.preSongs) {
-            builder.add(preSong.withMoodOverride(overrides, moodContext.interpretation))
+            builder.add(
+                preSong
+                    .withMoodOverride(moods, moodContext.interpretation)
+                    .withGenreOverride(genres, moodContext.interpretation),
+            )
         }
         val rebuilt =
             moodContext.libraryFactory.create(

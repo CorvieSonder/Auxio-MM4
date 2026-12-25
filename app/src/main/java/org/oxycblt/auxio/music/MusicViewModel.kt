@@ -138,6 +138,17 @@ constructor(
         viewModelScope.launch(Dispatchers.IO) { musicRepository.editMoods(changes) }
     }
 
+    /**
+     * Change the genres of [Song]s.
+     *
+     * @param changes The new genres of each [Song]. Null resets a song to the genres in its file.
+     */
+    fun editGenres(changes: Map<Song, List<String>?>) {
+        if (changes.isEmpty()) return
+        L.d("Editing genres of ${changes.size} songs")
+        viewModelScope.launch(Dispatchers.IO) { musicRepository.editGenres(changes) }
+    }
+
     fun createPlaylist(
         name: String? = null,
         songs: List<Song> = listOf(),

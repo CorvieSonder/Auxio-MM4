@@ -80,6 +80,9 @@
 
     <string name="lbl_genre">Genre</string>
     <string name="lbl_genres">Genres</string>
+    <string name="lbl_edit_genres">Edit genres</string>
+    <string name="lbl_genre_new">Find or add a genre</string>
+    <string name="fmt_edit_genres_songs">Edit genres of %d songs</string>
     <string name="lbl_composer">Composer</string>
     <string name="lbl_composers">Composers</string>
     <string name="lbl_moods">Moods</string>

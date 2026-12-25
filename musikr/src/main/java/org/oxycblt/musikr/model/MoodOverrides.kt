@@ -24,8 +24,8 @@ import org.oxycblt.musikr.tag.interpret.PreMood
 import org.oxycblt.musikr.tag.interpret.PreSong
 
 /**
- * What a [LibraryImpl] needs to rebuild itself with different mood overrides, without reading any
- * files again.
+ * What a [LibraryImpl] needs to rebuild itself with different mood or genre overrides, without
+ * reading any files again.
  *
  * @param preSongs The songs exactly as they were read from the files, before any overrides.
  */
