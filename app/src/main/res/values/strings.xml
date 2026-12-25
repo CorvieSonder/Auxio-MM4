@@ -128,6 +128,11 @@
     <string name="lbl_sort_direction">Direction</string>
     <string name="lbl_sort_asc">Ascending</string>
     <string name="lbl_sort_dsc">Descending</string>
+    <string name="lbl_playlist_types">Show</string>
+    <string name="lbl_playlist_type_auto">Automatic</string>
+    <string name="lbl_playlist_type_library">Library</string>
+    <string name="lbl_playlist_type_normal">Normal</string>
+    <string name="lbl_show_all_playlists">Show all playlists</string>
 
     <string name="lbl_playback">Now playing</string>
     <string name="lbl_equalizer">Equalizer</string>
@@ -274,6 +279,7 @@
     <string name="lng_empty_artists">Your artists will show up here.</string>
     <string name="lng_empty_genres">Your genres will show up here.</string>
     <string name="lng_empty_playlists">Your playlists will show up here.</string>
+    <string name="lng_hidden_playlists">There are no playlists of the types you chose to show.</string>
     <string name="lng_file_picker">Load music from the folders that you select. Slower, but more reliable. Requires the vanilla file manager app to be installed.</string>
     <string name="lng_system_database">Load music that the Android OS automatically detects. Faster, but less reliable. No support for filesystem-dependent features like cover.jpg.</string>
     <string name="lng_grant_storage_anyway">Granting external storage permissions can fix issues on some devices.</string>

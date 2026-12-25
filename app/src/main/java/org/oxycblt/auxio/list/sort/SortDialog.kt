@@ -38,6 +38,12 @@ abstract class SortDialog :
 
     abstract fun getModeChoices(): List<Sort.Mode>
 
+    /** Whether options other than the [Sort] were changed, so that they can be saved. */
+    open fun hasOtherChanges() = false
+
+    /** Whether the options other than the [Sort] can be saved as they are. */
+    open fun areOtherOptionsValid() = true
+
     override fun onCreateBinding(inflater: LayoutInflater) = DialogSortBinding.inflate(inflater)
 
     override fun onBindingCreated(binding: DialogSortBinding, savedInstanceState: Bundle?) {
@@ -80,9 +86,10 @@ abstract class SortDialog :
         updateButtons()
     }
 
-    private fun updateButtons() {
+    protected fun updateButtons() {
         val binding = requireBinding()
-        binding.sortSave.isEnabled = getCurrentSort().let { it != null && it != getInitialSort() }
+        val sortChanged = getCurrentSort().let { it != null && it != getInitialSort() }
+        binding.sortSave.isEnabled = (sortChanged || hasOtherChanges()) && areOtherOptionsValid()
     }
 
     private fun getCurrentSort(): Sort? {

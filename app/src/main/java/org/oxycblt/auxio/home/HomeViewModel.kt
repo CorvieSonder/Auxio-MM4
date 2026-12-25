@@ -28,6 +28,7 @@ import org.oxycblt.auxio.list.ListSettings
 import org.oxycblt.auxio.list.adapter.UpdateInstructions
 import org.oxycblt.auxio.list.sort.Sort
 import org.oxycblt.auxio.music.MusicType
+import org.oxycblt.auxio.music.tree.PlaylistTreeRepository
 import org.oxycblt.auxio.playback.PlaySong
 import org.oxycblt.auxio.playback.PlaybackSettings
 import org.oxycblt.auxio.util.Event
@@ -50,6 +51,7 @@ class HomeViewModel
 constructor(
     private val listSettings: ListSettings,
     private val playbackSettings: PlaybackSettings,
+    private val playlistTreeRepository: PlaylistTreeRepository,
     homeGeneratorFactory: HomeGenerator.Factory,
 ) : ViewModel(), HomeGenerator.Invalidator {
     /** A list of [Song]s, sorted by the preferred [Sort], to be shown in the home view. */
@@ -123,6 +125,10 @@ constructor(
     val playlistSort: Sort
         get() = listSettings.playlistSort
 
+    /** The types of playlist currently left out of [playlistList]. */
+    val hiddenPlaylistTypes: Set<PlaylistType>
+        get() = listSettings.hiddenPlaylistTypes
+
     private val homeGenerator = homeGeneratorFactory.create(this)
 
     /**
@@ -186,7 +192,12 @@ constructor(
             }
             MusicType.PLAYLISTS -> {
                 playlistInstructions.put(instructions)
-                playlistList.value = homeGenerator.playlists()
+                // Filtered here and not in the generator, as that is also used by Android Auto.
+                val hidden = hiddenPlaylistTypes
+                playlistList.value =
+                    homeGenerator.playlists().filter {
+                        PlaylistType.of(it, playlistTreeRepository) !in hidden
+                    }
             }
         }
     }
@@ -239,6 +250,17 @@ constructor(
      */
     fun applyPlaylistSort(sort: Sort) {
         listSettings.playlistSort = sort
+    }
+
+    /**
+     * Choose the types of playlist to leave out of [playlistList].
+     *
+     * @param types The [PlaylistType]s to hide. Empty shows every playlist.
+     */
+    fun applyHiddenPlaylistTypes(types: Set<PlaylistType>) {
+        if (types == hiddenPlaylistTypes) return
+        listSettings.hiddenPlaylistTypes = types
+        invalidateMusic(MusicType.PLAYLISTS, UpdateInstructions.Diff)
     }
 
     /**

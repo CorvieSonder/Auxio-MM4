@@ -38,6 +38,52 @@
         android:layout_weight="1"
         tools:listitem="@layout/item_sort_mode" />
 
+    <LinearLayout
+        android:id="@+id/sort_playlist_types"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="vertical"
+        android:visibility="gone">
+
+        <TextView
+            style="@style/Widget.Auxio.TextView.Header"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="@string/lbl_playlist_types" />
+
+        <com.google.android.material.chip.ChipGroup
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:paddingHorizontal="@dimen/spacing_medium">
+
+            <com.google.android.material.chip.Chip
+                android:id="@+id/sort_type_auto"
+                style="@style/Widget.Auxio.Chip.Filter"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:checkable="true"
+                android:text="@string/lbl_playlist_type_auto" />
+
+            <com.google.android.material.chip.Chip
+                android:id="@+id/sort_type_library"
+                style="@style/Widget.Auxio.Chip.Filter"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:checkable="true"
+                android:text="@string/lbl_playlist_type_library" />
+
+            <com.google.android.material.chip.Chip
+                android:id="@+id/sort_type_normal"
+                style="@style/Widget.Auxio.Chip.Filter"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:checkable="true"
+                android:text="@string/lbl_playlist_type_normal" />
+
+        </com.google.android.material.chip.ChipGroup>
+
+    </LinearLayout>
+
     <androidx.constraintlayout.widget.ConstraintLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content">

@@ -23,6 +23,7 @@ import androidx.core.content.edit
 import dagger.hilt.android.qualifiers.ApplicationContext
 import javax.inject.Inject
 import org.oxycblt.auxio.R
+import org.oxycblt.auxio.home.PlaylistType
 import org.oxycblt.auxio.list.sort.Sort
 import org.oxycblt.auxio.settings.Settings
 
@@ -37,6 +38,11 @@ interface ListSettings : Settings<ListSettings.Listener> {
     var genreSort: Sort
     /** The [Sort] mode used in Playlist lists. */
     var playlistSort: Sort
+    /**
+     * The types of playlist hidden in the playlist tab. The hidden types are saved instead of the
+     * shown ones, so that a type added later starts out shown.
+     */
+    var hiddenPlaylistTypes: Set<PlaylistType>
     /** The [Sort] mode used in an Album's Song list. */
     var albumSongSort: Sort
     /** The [Sort] mode used in an Artist's Song list. */
@@ -122,6 +128,23 @@ class ListSettingsImpl @Inject constructor(@ApplicationContext val context: Cont
             sharedPreferences.edit {
                 putInt(getString(R.string.set_key_playlists_sort), value.intCode)
                 apply()
+            }
+        }
+
+    override var hiddenPlaylistTypes: Set<PlaylistType>
+        get() {
+            val keys =
+                sharedPreferences
+                    .getStringSet(getString(R.string.set_key_hidden_playlist_types), null)
+                    .orEmpty()
+            return PlaylistType.entries.filterTo(mutableSetOf()) { it.key in keys }
+        }
+        set(value) {
+            sharedPreferences.edit {
+                putStringSet(
+                    getString(R.string.set_key_hidden_playlist_types),
+                    value.mapTo(mutableSetOf()) { it.key },
+                )
             }
         }
 

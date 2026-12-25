@@ -99,7 +99,7 @@ class PlaylistListFragment :
                     ) {
                         listModel.dropSelection()
                         requireContext().showToast(R.string.lng_playlist_moved)
-                    }
+                    },
                 )
                 .also { it.attachToRecyclerView(binding.homeRecycler) }
 
@@ -107,7 +107,6 @@ class PlaylistListFragment :
             setImageResource(R.drawable.ic_playlist_48)
             contentDescription = getString(R.string.lbl_playlists)
         }
-        binding.homeNoMusicMsg.text = getString(R.string.lng_empty_playlists)
 
         collectImmediately(homeModel.playlistList, ::updatePlaylists)
         collectImmediately(
@@ -183,7 +182,21 @@ class PlaylistListFragment :
         val binding = requireBinding()
         binding.homeRecycler.isInvisible = empty
         binding.homeNoMusic.isInvisible = !empty && playlists.isNotEmpty()
-        if (!empty && playlists.isEmpty()) {
+        val hiddenTypes = homeModel.hiddenPlaylistTypes.isNotEmpty()
+        binding.homeNoMusicMsg.text =
+            getString(
+                if (!empty && hiddenTypes) R.string.lng_hidden_playlists
+                else R.string.lng_empty_playlists,
+            )
+        if (!empty && playlists.isEmpty() && hiddenTypes) {
+            binding.homeNoMusicAction.isVisible = true
+            binding.homeNoMusicAction.text = getString(R.string.lbl_show_all_playlists)
+            binding.homeNoMusicAction.setOnClickListener {
+                homeModel.applyHiddenPlaylistTypes(emptySet())
+                // The list stays the same if there are no playlists at all, so update by hand.
+                updateNoMusicIndicator(empty, homeModel.playlistList.value, indexingState)
+            }
+        } else if (!empty && playlists.isEmpty()) {
             binding.homeNoMusicAction.isVisible = true
             binding.homeNoMusicAction.text = getString(R.string.lbl_new_playlist)
             binding.homeNoMusicAction.setOnClickListener { musicModel.createPlaylist() }
