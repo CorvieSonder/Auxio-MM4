@@ -46,6 +46,7 @@ Playback based on Media3 ExoPlayer · Material Design UI · multiple artists, di
 - **Grouping** (TIT1) tab - in my library, this groups together things like Minecraft music, or 80s music
 - MediaMonkey custom fields (**Custom 1–5 & Occasion**): name them, & show them in song details, search, sort & their own tabs (off by default)
 - Edit moods & ratings in the app, & optionally write them into the files
+    > **MP3 only:** edits can't be written into other formats (M4A, FLAC, OGG, WAV…); they stay in the app. Up to version 4.1.5-mm4.4, leave "Write edits to files" off if you have such files: it can make M4A files unreadable.
 - Send Mood & Ratings edits back to MediaMonkey, & restore changes to the phone's db if migrating or accidentally overwritten.
 
 **Playback**
