@@ -24,6 +24,7 @@ import org.oxycblt.musikr.Playlist
 import org.oxycblt.musikr.Song
 import org.oxycblt.musikr.fs.Path
 import org.oxycblt.musikr.graph.MusicGraph
+import org.oxycblt.musikr.playlist.SongPointer
 import org.oxycblt.musikr.playlist.db.StoredPlaylists
 import org.oxycblt.musikr.playlist.interpret.PlaylistInterpreter
 import org.oxycblt.musikr.playlist.interpret.PrePlaylistInfo
@@ -108,6 +109,20 @@ internal data class LibraryImpl(
         return rebuilt.copy(playlists = newPlaylists)
     }
 
+    override suspend fun withStoredPlaylists(): MutableLibrary {
+        val stored =
+            storedPlaylists.read().mapTo(mutableSetOf()) { file ->
+                val songs =
+                    file.songPointers.mapNotNull { pointer ->
+                        when (pointer) {
+                            is SongPointer.UID -> findSong(pointer.uid)
+                        }
+                    }
+                PlaylistImpl(NewPlaylistCore(playlistInterpreter.interpret(file), songs))
+            }
+        return copy(playlists = stored)
+    }
+
     override suspend fun createPlaylist(name: String, songs: List<Song>): MutableLibrary {
         val handle = storedPlaylists.new(name, songs)
         val postPlaylist = playlistInterpreter.interpret(name, handle)
@@ -145,7 +160,7 @@ internal data class LibraryImpl(
             requireNotNull(playlistUidMap[playlist.uid]) {
                 "Playlist to rewrite is not in this library"
             }
-        playlistImpl.core.prePlaylist.handle.rewrite(songs)
+        playlistImpl.core.prePlaylist.handle.rewrite(songs) { findSong(it)?.uid }
         val core = NewPlaylistCore(playlistImpl.core.prePlaylist, songs)
         val newPlaylist = PlaylistImpl(core)
         return copy(playlists = playlists - playlistImpl + newPlaylist)
