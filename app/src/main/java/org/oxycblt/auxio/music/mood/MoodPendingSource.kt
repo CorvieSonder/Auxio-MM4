@@ -29,7 +29,11 @@ class MoodPendingSource @Inject constructor(private val moodDao: MoodDao) : Pend
         moodDao.getUnwritten().map { row ->
             val moods = row.moods.split(EditedMoods.SEPARATOR).filter { it.isNotEmpty() }
             val value = if (moods.isEmpty()) null else moods.joinToString(FILE_SEPARATOR)
-            PendingTag(row.songUid, TagEdit(txxx = mapOf(DESCRIPTION to value)), row.changedMs)
+            // The reader combines both mood frames, so an old standard one would come back next to
+            // the new value.
+            val edit =
+                TagEdit(txxx = mapOf(DESCRIPTION to value), text = mapOf(STANDARD_FRAME to null))
+            PendingTag(row.songUid, edit, row.changedMs)
         }
 
     override suspend fun markWritten(written: List<PendingTag>) {
@@ -40,6 +44,7 @@ class MoodPendingSource @Inject constructor(private val moodDao: MoodDao) : Pend
 
     private companion object {
         const val DESCRIPTION = "MOOD"
+        const val STANDARD_FRAME = "TMOO"
         const val FILE_SEPARATOR = "; "
     }
 }
