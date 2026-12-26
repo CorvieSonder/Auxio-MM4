@@ -64,19 +64,22 @@ object TagWriter {
             return Result.Success
         }
         val resolver = context.contentResolverSafe
-        val temp = File.createTempFile("tagwrite", ".mp3", context.cacheDir)
+        var temp: File? = null
         var replacing = false
         try {
+            // Creating the file already fails if the storage is full.
+            val copy = File.createTempFile("tagwrite", ".mp3", context.cacheDir)
+            temp = copy
             val copied =
                 resolver.openInputStream(uri)?.use { input ->
-                    temp.outputStream().use { output -> input.copyTo(output) }
+                    copy.outputStream().use { output -> input.copyTo(output) }
                 } ?: return Result.Failed("Unable to open $uri")
 
             val popm = edit.popm.entries.toList()
             val txxx = edit.txxx.entries.toList()
             val code =
                 TagWriterJNI.writeId3Native(
-                    temp.path,
+                    copy.path,
                     popm.map { it.key }.toTypedArray(),
                     popm.map { it.value ?: -1 }.toIntArray(),
                     txxx.map { it.key }.toTypedArray(),
@@ -88,7 +91,7 @@ object TagWriter {
                 else -> return Result.Failed("Native write of $uri failed with code $code")
             }
 
-            val length = temp.length()
+            val length = copy.length()
             if (length < copied / 2) {
                 // Sanity check: a tag edit never removes half of the file.
                 return Result.Failed("Edited copy of $uri is too small ($length of $copied)")
@@ -96,7 +99,7 @@ object TagWriter {
             replacing = true
             val written =
                 resolver.openOutputStream(uri, "wt")?.use { output ->
-                    temp.inputStream().use { input -> input.copyTo(output) }
+                    copy.inputStream().use { input -> input.copyTo(output) }
                 } ?: return Result.Failed("Unable to write $uri")
             if (written != length) {
                 return Result.Failed("Wrote $written of $length bytes to $uri", true)
@@ -105,7 +108,7 @@ object TagWriter {
         } catch (e: Exception) {
             return Result.Failed("Unable to write $uri: $e", replacing)
         } finally {
-            temp.delete()
+            temp?.delete()
         }
     }
 }

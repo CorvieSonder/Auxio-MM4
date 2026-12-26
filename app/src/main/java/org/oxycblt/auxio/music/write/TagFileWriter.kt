@@ -23,6 +23,7 @@ import dagger.Lazy
 import dagger.hilt.android.qualifiers.ApplicationContext
 import javax.inject.Inject
 import javax.inject.Singleton
+import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -65,7 +66,13 @@ constructor(
     MusicRepository.UpdateListener,
     PlaybackStateManager.Listener {
     @OptIn(ExperimentalCoroutinesApi::class)
-    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO.limitedParallelism(1))
+    private val scope =
+        CoroutineScope(
+            SupervisorJob() +
+                Dispatchers.IO.limitedParallelism(1) +
+                // The databases of the edits can fail too, for example if the storage is full.
+                CoroutineExceptionHandler { _, e -> L.e("Unable to write pending edits: $e") },
+        )
     @Volatile private var heldBack: Music.UID? = null
 
     init {
