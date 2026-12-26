@@ -54,10 +54,20 @@ object TagWriter {
     }
 
     /**
+     * Complete the files that an earlier [write] left cut off. Call before writing anything else,
+     * as an edit of a cut-off file would hide the damage. Blocking, call from an IO dispatcher.
+     *
+     * @param skip A file not to touch for now, such as the song that is playing.
+     * @return The files that may still be cut off. Do not [write] to them.
+     */
+    fun recover(context: Context, skip: Uri? = null): Set<Uri> = TagRecovery.recover(context, skip)
+
+    /**
      * Write [edit] into the document at [uri].
      *
      * The file is copied to the cache, edited and checked there, and only then copied back over the
-     * original. Blocking, call from an IO dispatcher.
+     * original. If that is interrupted, [recover] completes the original later. Blocking, call from
+     * an IO dispatcher.
      */
     fun write(context: Context, uri: Uri, edit: TagEdit): Result {
         if (edit.isEmpty()) {
@@ -96,13 +106,14 @@ object TagWriter {
                 // Sanity check: a tag edit never removes half of the file.
                 return Result.Failed("Edited copy of $uri is too small ($length of $copied)")
             }
-            replacing = true
-            val written =
-                resolver.openOutputStream(uri, "wt")?.use { output ->
-                    copy.inputStream().use { input -> input.copyTo(output) }
-                } ?: return Result.Failed("Unable to write $uri")
-            if (written != length) {
-                return Result.Failed("Wrote $written of $length bytes to $uri", true)
+            val saved = TagRecovery.save(context, uri, copy)
+            try {
+                TagRecovery.copyOver(context, saved, uri) { replacing = true }
+                TagRecovery.discard(saved)
+            } catch (e: Exception) {
+                // A cut-off original needs the saved copy, an untouched one does not.
+                if (!replacing) TagRecovery.discard(saved)
+                throw e
             }
             return Result.Success
         } catch (e: Exception) {

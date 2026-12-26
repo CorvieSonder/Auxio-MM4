@@ -29,6 +29,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import org.oxycblt.auxio.R
 import org.oxycblt.auxio.music.MusicRepository
@@ -73,6 +75,7 @@ constructor(
                 // The databases of the edits can fail too, for example if the storage is full.
                 CoroutineExceptionHandler { _, e -> L.e("Unable to write pending edits: $e") },
         )
+    private val flushLock = Mutex()
     @Volatile private var heldBack: Music.UID? = null
 
     init {
@@ -82,13 +85,22 @@ constructor(
     }
 
     override fun flush() {
+        // One at a time: another run must not edit a file that this one leaves cut off.
+        scope.launch { flushLock.withLock { flushNow() } }
+    }
+
+    private suspend fun currentSong() =
+        withContext(Dispatchers.Main) { playbackManager.currentSong }
+
+    private suspend fun flushNow() {
+        // Also with writing turned off, as the files are damaged either way.
+        val current = currentSong()
+        val damaged = TagWriter.recover(context, skip = current?.uri)
+        heldBack = current?.takeIf { it.uri in damaged }?.uid
         if (!tagWriteSettings.writeToFiles) {
             return
         }
-        scope.launch { flushNow() }
-    }
 
-    private suspend fun flushNow() {
         val library = musicRepository.library ?: return
         val pendingBySource = sources.get().map { it to it.pending() }
         val edits = mutableMapOf<Music.UID, TagEdit>()
@@ -101,17 +113,21 @@ constructor(
             return
         }
 
-        val playing = withContext(Dispatchers.Main) { playbackManager.currentSong?.uid }
-        heldBack = null
         val done = mutableSetOf<Music.UID>()
         var failed = 0
         for ((uid, edit) in edits) {
-            if (uid == playing) {
+            // Ask again for each file, as playback goes on while this runs.
+            if (uid == currentSong()?.uid) {
                 L.d("Holding back the write of $uid until playback moves on")
                 heldBack = uid
                 continue
             }
             val song = library.findSong(uid) ?: continue
+            if (song.uri in damaged) {
+                L.e("Not writing into ${song.path}, as it is still cut off")
+                failed++
+                continue
+            }
             when (val result = TagWriter.write(context, song.uri, edit)) {
                 TagWriter.Result.Success -> {
                     L.d("Wrote $edit into ${song.path}")
@@ -124,7 +140,7 @@ constructor(
                 is TagWriter.Result.Failed -> {
                     L.e("Unable to write tags into ${song.path}: ${result.reason}")
                     if (result.originalTouched) {
-                        L.e("The original file may be damaged: ${song.path}")
+                        L.e("The original file is cut off until it is recovered: ${song.path}")
                     }
                     failed++
                 }
