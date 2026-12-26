@@ -25,6 +25,9 @@ import javax.inject.Inject
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.yield
 import org.oxycblt.auxio.image.covers.SettingCovers
@@ -317,45 +320,68 @@ constructor(
                 ?: findPlaylist(uid)
         })
 
-    override suspend fun createPlaylist(name: String, songs: List<Song>) {
-        val library = synchronized(this) { library ?: return }
-        L.d("Creating playlist $name with ${songs.size} songs")
-        val newLibrary = library.createPlaylist(name, songs)
-        synchronized(this) { this.library = newLibrary }
-        withContext(Dispatchers.Main) { dispatchLibraryChange(device = false, user = true) }
+    /**
+     * Held while replacing the library, so that a change is never undone by another one that was
+     * made to an older library.
+     */
+    private val libraryMutex = Mutex()
+
+    /** How often playlists were edited. Only use while holding [libraryMutex]. */
+    private var playlistEdits = 0
+
+    /**
+     * Change the playlists of the current library.
+     *
+     * @param edit Make the change and return the new library, or null if there is nothing to
+     *   change, such as when the playlist was deleted in the meantime.
+     */
+    private suspend fun editPlaylists(edit: suspend (MutableLibrary) -> MutableLibrary?) {
+        // The caller may go away while this waits, but the edit should not be lost.
+        withContext(NonCancellable) {
+            libraryMutex.withLock {
+                val library = library ?: return@withLock
+                playlistEdits++
+                val newLibrary = edit(library) ?: return@withLock
+                synchronized(this@MusicRepositoryImpl) {
+                    this@MusicRepositoryImpl.library = newLibrary
+                }
+                withContext(Dispatchers.Main) { dispatchLibraryChange(device = false, user = true) }
+            }
+        }
     }
 
-    override suspend fun renamePlaylist(playlist: Playlist, name: String) {
-        val library = synchronized(this) { library ?: return }
-        L.d("Renaming $playlist to $name")
-        val newLibrary = library.renamePlaylist(playlist, name)
-        synchronized(this) { this.library = newLibrary }
-        withContext(Dispatchers.Main) { dispatchLibraryChange(device = false, user = true) }
+    override suspend fun createPlaylist(name: String, songs: List<Song>) =
+        editPlaylists { library ->
+            L.d("Creating playlist $name with ${songs.size} songs")
+            library.createPlaylist(name, songs)
+        }
+
+    override suspend fun renamePlaylist(playlist: Playlist, name: String) =
+        editPlaylists { library ->
+            val current = library.findPlaylist(playlist.uid) ?: return@editPlaylists null
+            L.d("Renaming $current to $name")
+            library.renamePlaylist(current, name)
+        }
+
+    override suspend fun deletePlaylist(playlist: Playlist) = editPlaylists { library ->
+        val current = library.findPlaylist(playlist.uid) ?: return@editPlaylists null
+        L.d("Deleting $current")
+        library.deletePlaylist(current)
     }
 
-    override suspend fun deletePlaylist(playlist: Playlist) {
-        val library = synchronized(this) { library ?: return }
-        L.d("Deleting $playlist")
-        val newLibrary = library.deletePlaylist(playlist)
-        synchronized(this) { this.library = newLibrary }
-        withContext(Dispatchers.Main) { dispatchLibraryChange(device = false, user = true) }
-    }
+    override suspend fun addToPlaylist(songs: List<Song>, playlist: Playlist) =
+        editPlaylists { library ->
+            val current = library.findPlaylist(playlist.uid) ?: return@editPlaylists null
+            L.d("Adding ${songs.size} songs to $current")
+            library.addToPlaylist(current, songs)
+        }
 
-    override suspend fun addToPlaylist(songs: List<Song>, playlist: Playlist) {
-        val library = synchronized(this) { library ?: return }
-        L.d("Adding ${songs.size} songs to $playlist")
-        val newLibrary = library.addToPlaylist(playlist, songs)
-        synchronized(this) { this.library = newLibrary }
-        withContext(Dispatchers.Main) { dispatchLibraryChange(device = false, user = true) }
-    }
-
-    override suspend fun rewritePlaylist(playlist: Playlist, songs: List<Song>) {
-        val library = synchronized(this) { library ?: return }
-        L.d("Rewriting $playlist with ${songs.size} songs")
-        val newLibrary = library.rewritePlaylist(playlist, songs)
-        synchronized(this) { this.library = newLibrary }
-        withContext(Dispatchers.Main) { dispatchLibraryChange(device = false, user = true) }
-    }
+    override suspend fun rewritePlaylist(playlist: Playlist, songs: List<Song>) =
+        editPlaylists { library ->
+            val current = library.findPlaylist(playlist.uid) ?: return@editPlaylists null
+            L.d("Rewriting $current with ${songs.size} songs")
+            library.rewritePlaylist(current, songs)
+        }
 
     @Synchronized
     override fun requestIndex(withCache: Boolean) {
@@ -381,6 +407,7 @@ constructor(
 
     private suspend fun indexImpl(withCache: Boolean) {
         L.d("Index requested, initializing")
+        val oldPlaylistEdits = libraryMutex.withLock { playlistEdits }
         // Obtain configuration information
         val separators = Separators.from(musicSettings.separators)
         L.d("Separators: $separators")
@@ -419,7 +446,17 @@ constructor(
         // This will more or less block until all required item translation and
         // cleanup finishes.
         L.d("Emitting new library")
-        emitLibrary(result.library)
+        libraryMutex.withLock {
+            // The playlists were read near the start of loading, so they may be outdated by now.
+            val library =
+                if (playlistEdits != oldPlaylistEdits) {
+                    L.d("Playlists were edited while loading, reading them again")
+                    result.library.withStoredPlaylists()
+                } else {
+                    result.library
+                }
+            emitLibrary(library)
+        }
         // Clean up old data that is now impossible for the app to be using.
         L.d("Cleanup")
         result.cleanup()
