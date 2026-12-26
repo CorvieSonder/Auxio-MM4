@@ -106,6 +106,14 @@ interface Library {
  */
 interface MutableLibrary : Library {
     /**
+     * Read the stored playlists again. Use this if playlists were edited through another
+     * [MutableLibrary] while this one was loading.
+     *
+     * @return a new [MutableLibrary] with the playlists as they are stored now
+     */
+    suspend fun withStoredPlaylists(): MutableLibrary
+
+    /**
      * Create a new [Playlist] with the given name and songs.
      *
      * This will commit the new playlist to the stored playlists in the [Config] used to load the
@@ -140,12 +148,13 @@ interface MutableLibrary : Library {
     suspend fun addToPlaylist(playlist: Playlist, songs: List<Song>): MutableLibrary
 
     /**
-     * Remove songs from a [Playlist].
+     * Replace the songs of a [Playlist].
      *
-     * This will commit to whatever playlist source the given [Playlist] was loaded from.
+     * This will commit to whatever playlist source the given [Playlist] was loaded from. Stored
+     * entries whose songs are not in this library are kept, so that they return with their songs.
      *
-     * @param playlist the playlist to remove songs from
-     * @param songs the songs to remove from the playlist
+     * @param playlist the playlist to change
+     * @param songs the songs that the playlist should hold
      * @return a new [MutableLibrary] with the edited playlist
      */
     suspend fun rewritePlaylist(playlist: Playlist, songs: List<Song>): MutableLibrary

@@ -18,6 +18,7 @@
  
 package org.oxycblt.musikr.playlist.db
 
+import org.oxycblt.musikr.Music
 import org.oxycblt.musikr.Song
 import org.oxycblt.musikr.playlist.PlaylistHandle
 
@@ -31,8 +32,10 @@ internal class StoredPlaylistHandle(
         playlistDao.replacePlaylistInfo(playlistInfo.copy(name = name))
     }
 
-    override suspend fun rewrite(songs: List<Song>) {
-        playlistDao.replacePlaylistSongs(uid, songs.map { PlaylistSong(it.uid) })
+    override suspend fun rewrite(songs: List<Song>, find: (Music.UID) -> Music.UID?) {
+        playlistDao.replacePlaylistSongs(uid) { stored ->
+            keepMissing(stored, songs.map { it.uid }, find)
+        }
     }
 
     override suspend fun add(songs: List<Song>) {

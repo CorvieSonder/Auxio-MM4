@@ -39,7 +39,14 @@ internal interface PlaylistHandle {
 
     suspend fun add(songs: List<Song>)
 
-    suspend fun rewrite(songs: List<Song>)
+    /**
+     * Replace the songs of this playlist. Entries whose songs are not in the library are kept.
+     *
+     * @param songs The songs that the playlist should hold.
+     * @param find Get the UID of the song in the library that a stored UID stands for, or null if
+     *   there is none.
+     */
+    suspend fun rewrite(songs: List<Song>, find: (Music.UID) -> Music.UID?)
 
     suspend fun delete()
 }

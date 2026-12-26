@@ -202,17 +202,23 @@ internal abstract class PlaylistDao {
      * Replace the currently stored songs of the given playlist entry.
      *
      * @param playlistUid The [Music.UID] of the playlist to update.
-     * @param songs The [PlaylistSong] representing the new list of songs to be placed in the
-     *   playlist.
+     * @param replace Get the UIDs of the new list of songs to be placed in the playlist from the
+     *   ones that are stored now.
      */
     @Transaction
-    open suspend fun replacePlaylistSongs(playlistUid: Music.UID, songs: List<PlaylistSong>) {
+    open suspend fun replacePlaylistSongs(
+        playlistUid: Music.UID,
+        replace: (List<Music.UID>) -> List<Music.UID>,
+    ) {
+        val songs = replace(readRefs(playlistUid))
         deleteRefs(playlistUid)
-        insertSongs(songs)
-        insertRefs(
-            songs.map { PlaylistSongCrossRef(playlistUid = playlistUid, songUid = it.songUid) },
-        )
+        insertSongs(songs.map { PlaylistSong(it) })
+        insertRefs(songs.map { PlaylistSongCrossRef(playlistUid = playlistUid, songUid = it) })
     }
+
+    /** Internal, do not use. */
+    @Query("SELECT songUid FROM PlaylistSongCrossRef WHERE playlistUid = :playlistUid ORDER BY id")
+    abstract suspend fun readRefs(playlistUid: Music.UID): List<Music.UID>
 
     /** Internal, do not use. */
     @Insert(onConflict = OnConflictStrategy.ABORT)
