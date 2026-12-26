@@ -412,19 +412,15 @@ class ExoPlaybackStateHolder(
             this.parent = parent
             sendNewPlaybackEvent = true
         }
-        if (rawQueue != resolveQueue()) {
-            player.setMediaItems(rawQueue.heap.map { it.buildMediaItem(parent) })
-            if (rawQueue.isShuffled) {
-                player.shuffleModeEnabled = true
-                player.setShuffleOrder(BetterShuffleOrder(rawQueue.shuffledMapping.toIntArray()))
-            } else {
-                player.shuffleModeEnabled = false
-            }
-            player.seekTo(rawQueue.heapIndex, C.TIME_UNSET)
-            player.prepare()
-            player.pause()
+        val oldQueue = resolveQueue()
+        if (rawQueue != oldQueue) {
             sendNewPlaybackEvent = true
-            shouldSeek = true
+            // Usually the queue is the same apart from songs that changed or are gone.
+            val kept = alignQueue(oldQueue.heap.map { it.uid }, rawQueue.heap.map { it.uid })
+            if (kept == null || !updateQueue(oldQueue, rawQueue, kept, positionMs)) {
+                replaceQueue(rawQueue, keepPlaying = kept != null && player.playWhenReady)
+                shouldSeek = true
+            }
         }
 
         repeatMode(repeatMode)
@@ -441,6 +437,76 @@ class ExoPlaybackStateHolder(
         if (sendNewPlaybackEvent) {
             ack?.let { playbackManager.ack(this, it) }
         }
+    }
+
+    /** Set the whole queue again, which interrupts the current song. */
+    private fun replaceQueue(rawQueue: RawQueue, keepPlaying: Boolean) {
+        player.setMediaItems(rawQueue.heap.map { it.buildMediaItem(parent) })
+        if (rawQueue.isShuffled) {
+            player.shuffleModeEnabled = true
+            player.setShuffleOrder(BetterShuffleOrder(rawQueue.shuffledMapping.toIntArray()))
+        } else {
+            player.shuffleModeEnabled = false
+        }
+        player.seekTo(rawQueue.heapIndex, C.TIME_UNSET)
+        player.prepare()
+        if (!keepPlaying) {
+            player.pause()
+        }
+    }
+
+    /**
+     * Change the songs of the queue without interrupting the current one.
+     *
+     * @param old The queue as it is now.
+     * @param new The queue to change to, which is [old] with changed songs or without some songs.
+     * @param kept The index in [old] of each song in [new], from [alignQueue].
+     * @param positionMs Where to start if the current song changes.
+     * @return Whether the queue was changed. If not, nothing was done.
+     */
+    private fun updateQueue(
+        old: RawQueue,
+        new: RawQueue,
+        kept: IntArray,
+        positionMs: Long,
+    ): Boolean {
+        val removed = removedRanges(kept, old.heap.size)
+        if (
+            player.mediaItemCount != old.heap.size ||
+                old.isShuffled != new.isShuffled ||
+                // The player updates its whole timeline for each range.
+                removed.size > MAX_REMOVED_RANGES ||
+                // A song at another address has to be loaded again.
+                new.heap.indices.any { new.heap[it].uri != old.heap[kept[it]].uri }
+        ) {
+            return false
+        }
+
+        // Move away from the current song before removing it, as removing it at the end of the
+        // queue would end playback.
+        if (kept[new.heapIndex] != player.currentMediaItemIndex) {
+            player.seekTo(kept[new.heapIndex], positionMs)
+        }
+        for (range in removed.asReversed()) {
+            player.removeMediaItems(range.first, range.last + 1)
+        }
+
+        // One call for all changed songs. The player keeps the loaded audio, as only the tag of
+        // the items differs.
+        val first = new.heap.indices.firstOrNull { new.heap[it] != old.heap[kept[it]] }
+        if (first != null) {
+            val last = new.heap.indices.last { new.heap[it] != old.heap[kept[it]] }
+            player.replaceMediaItems(
+                first,
+                last + 1,
+                new.heap.subList(first, last + 1).map { it.buildMediaItem(parent) },
+            )
+        }
+
+        if (new.isShuffled && player.unscrambleQueueIndices() != new.shuffledMapping) {
+            player.setShuffleOrder(BetterShuffleOrder(new.shuffledMapping.toIntArray()))
+        }
+        return true
     }
 
     override fun endSession() {
@@ -707,5 +773,6 @@ class ExoPlaybackStateHolder(
 
     private companion object {
         const val SAVE_BUFFER = 5000L
+        const val MAX_REMOVED_RANGES = 50
     }
 }

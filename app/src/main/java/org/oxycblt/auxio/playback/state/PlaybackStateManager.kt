@@ -781,9 +781,27 @@ class PlaybackStateManagerImpl @Inject constructor() : PlaybackStateManager {
             "Queue inconsistency detected: Shuffled mapping indices out of heap bounds"
         }
 
+        var positionMs = savedState.positionMs
         if (index < 0) {
-            stateHolder.reset(StateAck.NewPlayback)
-            return
+            if (heap.isEmpty()) {
+                stateHolder.reset(StateAck.NewPlayback)
+                return
+            }
+            // The playing song is gone, so go on with the first song after it that is left.
+            val order = savedState.shuffledMapping.ifEmpty { savedState.heap.indices.toList() }
+            index =
+                order.take(savedState.index.coerceAtLeast(0)).count {
+                    savedState.heap[it] != null
+                }
+            positionMs = 0
+            if (index >= heap.size) {
+                // Nothing is left after it, so do the same as at the end of the queue.
+                index = 0
+                if (savedState.repeatMode != RepeatMode.ALL) {
+                    stateHolder.playing(false)
+                }
+            }
+            L.d("Playing song is gone, continuing at $index")
         }
 
         val rawQueue =
@@ -801,7 +819,7 @@ class PlaybackStateManagerImpl @Inject constructor() : PlaybackStateManager {
         stateHolder.applySavedState(
             savedState.parent,
             rawQueue,
-            savedState.positionMs,
+            positionMs,
             savedState.repeatMode,
             StateAck.NewPlayback,
         )
