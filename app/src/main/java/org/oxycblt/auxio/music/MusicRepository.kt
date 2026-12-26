@@ -400,11 +400,26 @@ constructor(
         library.deletePlaylist(current)
     }
 
-    /** Held while editing tags, so that an edit is never undone by another one's older library. */
-    private val tagEditMutex = Mutex()
+    /** How often moods or genres were edited. Only use while holding [libraryMutex]. */
+    private var tagEdits = 0
 
-    override suspend fun editMoods(changes: Map<Song, List<String>?>) = tagEditMutex.withLock {
-        val library = synchronized(this) { library ?: return }
+    /**
+     * Change the moods or genres in the current library.
+     *
+     * @param edit Save the change and return the new library.
+     */
+    private suspend fun editTags(edit: suspend (MutableLibrary) -> MutableLibrary) {
+        // The caller may go away while this waits, but the edit should not be lost.
+        withContext(NonCancellable) {
+            libraryMutex.withLock {
+                val library = library ?: return@withLock
+                tagEdits++
+                emitLibrary(edit(library))
+            }
+        }
+    }
+
+    override suspend fun editMoods(changes: Map<Song, List<String>?>) = editTags { library ->
         val separators = Separators.from(musicSettings.separators)
         val rows =
             changes.entries.associate { (song, moods) ->
@@ -414,11 +429,10 @@ constructor(
             }
         L.d("Editing moods of ${rows.size} songs")
         val overrides = moodRepository.save(rows)
-        emitLibrary(library.withTagOverrides(overrides, genreRepository.overrides()))
+        library.withTagOverrides(overrides, genreRepository.overrides())
     }
 
-    override suspend fun editGenres(changes: Map<Song, List<String>?>) = tagEditMutex.withLock {
-        val library = synchronized(this) { library ?: return }
+    override suspend fun editGenres(changes: Map<Song, List<String>?>) = editTags { library ->
         val rows =
             changes.entries.associate { (song, genres) ->
                 // Genres that match the file again need no edit.
@@ -426,7 +440,7 @@ constructor(
             }
         L.d("Editing genres of ${rows.size} songs")
         val overrides = genreRepository.save(rows)
-        emitLibrary(library.withTagOverrides(moodRepository.overrides(), overrides))
+        library.withTagOverrides(moodRepository.overrides(), overrides)
     }
 
     override fun fileMoodsOf(song: Song): List<String> {
@@ -472,7 +486,7 @@ constructor(
 
     private suspend fun indexImpl(withCache: Boolean) {
         L.d("Index requested, initializing")
-        val oldPlaylistEdits = libraryMutex.withLock { playlistEdits }
+        val (oldPlaylistEdits, oldTagEdits) = libraryMutex.withLock { playlistEdits to tagEdits }
         // Obtain configuration information
         val separators = Separators.from(musicSettings.separators)
         L.d("Separators: $separators")
@@ -519,13 +533,21 @@ constructor(
         L.d("Emitting new library")
         libraryMutex.withLock {
             // The playlists were read near the start of loading, so they may be outdated by now.
-            val library =
+            var library =
                 if (playlistEdits != oldPlaylistEdits) {
                     L.d("Playlists were edited while loading, reading them again")
                     result.library.withStoredPlaylists()
                 } else {
                     result.library
                 }
+            if (tagEdits != oldTagEdits) {
+                L.d("Tags were edited while loading, applying the edits again")
+                library =
+                    library.withTagOverrides(
+                        moodRepository.overrides(),
+                        genreRepository.overrides(),
+                    )
+            }
             emitLibrary(library)
         }
         // Clean up old data that is now impossible for the app to be using.
