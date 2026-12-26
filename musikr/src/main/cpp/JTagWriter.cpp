@@ -167,10 +167,12 @@ bool verify(const char *path, const std::vector<PopmEdit> &popms,
         const std::vector<TxxxEdit> &txxxs,
         const std::vector<TextEdit> &texts) {
     TagLib::MPEG::File file(path, false);
-    if (!file.isValid() || !file.hasID3v2Tag()) {
+    if (!file.isValid()) {
         return false;
     }
-    TagLib::ID3v2::Tag *tag = file.ID3v2Tag();
+    // Saving removes a tag that has no frames left. Check against an empty tag then, so that
+    // removed values pass and missing ones still fail.
+    TagLib::ID3v2::Tag *tag = file.ID3v2Tag(true);
     for (const auto &edit : popms) {
         auto frames = popmFrames(tag, edit.email);
         if (edit.rating < 0 ?

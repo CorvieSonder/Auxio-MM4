@@ -303,6 +303,7 @@
     <string name="set_hide_collaborators_desc">Only show artists that are directly credited on an album (works best on well-tagged libraries)</string>
     <string name="set_write_tags">Write edits to files</string>
     <string name="set_write_tags_desc">Also save ratings, moods and genres set in the app into MP3 files (ID3v2)</string>
+    <string name="set_write_tags_unavailable">Only available when music folders are chosen with the file picker</string>
     <string name="lbl_write_tags_playing">If playing: file updates when the song changes</string>
     <string name="set_images">Images</string>
     <string name="set_cover_mode">Album covers</string>
