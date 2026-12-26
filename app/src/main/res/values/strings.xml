@@ -205,6 +205,7 @@
     <string name="lng_playlist_exported">Playlist exported</string>
     <string name="lng_playlist_deleted">Playlist deleted</string>
     <string name="lng_deleted_from_playlist">Removed from playlist</string>
+    <string name="lng_deleting">Deleting…</string>
     <string name="err_delete_failed">Some files could not be deleted</string>
     <string name="lng_playlist_added">Added to playlist</string>
     <string name="lng_supporters_promo">Donate to the project to get your name added here!</string>
@@ -499,6 +500,11 @@
 
     <!-- The name of a playlist -->
     <string name="fmt_delete_from_playlist">Remove from %s</string>
+    <string name="fmt_delete_song">Delete “%1$s” by %2$s?</string>
+    <plurals name="fmt_delete_more">
+        <item quantity="one">and %d more</item>
+        <item quantity="other">and %d more</item>
+    </plurals>
     <plurals name="fmt_delete_songs">
         <item quantity="one">Delete %d song</item>
         <item quantity="other">Delete %d songs</item>

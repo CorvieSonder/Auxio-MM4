@@ -268,14 +268,24 @@ constructor(
     }
 
     /**
-     * Replace the songs of a [Playlist].
+     * Remove songs from several playlists, one after another so that no edit is lost.
      *
-     * @param playlist The [Playlist] to change.
-     * @param songs The [Song]s the playlist should hold from now on.
+     * @param playlists The [Playlist]s to remove the songs from.
+     * @param songs The [Song]s to remove.
      */
-    fun rewritePlaylist(playlist: Playlist, songs: List<Song>) {
-        L.d("Rewriting $playlist to ${songs.size} songs")
-        viewModelScope.launch(Dispatchers.IO) { musicRepository.rewritePlaylist(playlist, songs) }
+    fun removeFromPlaylists(playlists: List<Playlist>, songs: Set<Song>) {
+        L.d("Removing ${songs.size} songs from ${playlists.size} playlists")
+        // The songs and playlists may have been loaded again since they were given out.
+        val removed = songs.mapTo(mutableSetOf()) { it.uid }
+        viewModelScope.launch(Dispatchers.IO) {
+            for (uid in playlists.map { it.uid }) {
+                val playlist = musicRepository.library?.findPlaylist(uid) ?: continue
+                musicRepository.rewritePlaylist(
+                    playlist,
+                    playlist.songs.filter { it.uid !in removed },
+                )
+            }
+        }
     }
 
     /**
