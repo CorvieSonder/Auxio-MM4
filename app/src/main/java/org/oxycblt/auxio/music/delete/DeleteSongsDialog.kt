@@ -19,11 +19,9 @@
 package org.oxycblt.auxio.music.delete
 
 import android.app.Dialog
-import android.content.ContentResolver
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
-import android.provider.DocumentsContract
 import android.provider.MediaStore
 import androidx.activity.result.ActivityResultLauncher
 import androidx.activity.result.IntentSenderRequest
@@ -32,18 +30,19 @@ import androidx.appcompat.app.AlertDialog
 import androidx.core.os.BundleCompat
 import androidx.fragment.app.DialogFragment
 import androidx.fragment.app.activityViewModels
+import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
+import androidx.lifecycle.repeatOnLifecycle
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import dagger.hilt.android.AndroidEntryPoint
 import javax.inject.Inject
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 import org.oxycblt.auxio.R
 import org.oxycblt.auxio.music.MusicRepository
 import org.oxycblt.auxio.music.MusicViewModel
 import org.oxycblt.auxio.music.auto.AutoPlaylist
 import org.oxycblt.auxio.music.resolve
+import org.oxycblt.auxio.music.resolveNames
 import org.oxycblt.auxio.music.tree.PlaylistTreeRepository
 import org.oxycblt.auxio.util.getPlural
 import org.oxycblt.auxio.util.showToast
@@ -60,24 +59,29 @@ import timber.log.Timber as L
 class DeleteSongsDialog : DialogFragment() {
     @Inject lateinit var musicRepository: MusicRepository
     @Inject lateinit var playlistTreeRepository: PlaylistTreeRepository
+    @Inject lateinit var songDeleter: SongDeleter
     private val musicModel: MusicViewModel by activityViewModels()
     private var deleteLauncher: ActivityResultLauncher<IntentSenderRequest>? = null
     private var songs = listOf<Song>()
     private var playlist: Playlist? = null
     private var choice = 0
+    private var started = false
+    private var warning: AlertDialog? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         // The system asks for consent itself before it deletes files it manages.
         deleteLauncher =
             registerForActivityResult(ActivityResultContracts.StartIntentSenderForResult()) {
-                finishDeviceDelete()
+                songDeleter.finish()
             }
         val library = musicRepository.library
         val args = requireArguments()
         songs =
             BundleCompat.getParcelableArrayList(args, KEY_SONGS, Music.UID::class.java)
                 .orEmpty()
+                // A selected playlist can hold the same song several times.
+                .distinct()
                 .mapNotNull { library?.findSong(it) }
         playlist =
             BundleCompat.getParcelable(args, KEY_PLAYLIST, Music.UID::class.java)
@@ -85,11 +89,31 @@ class DeleteSongsDialog : DialogFragment() {
                 // Automatic playlists cannot be edited.
                 ?.takeUnless { it is AutoPlaylist }
         choice = savedInstanceState?.getInt(KEY_CHOICE) ?: 0
+        started = savedInstanceState?.getBoolean(KEY_STARTED) ?: false
+        lifecycleScope.launch {
+            repeatOnLifecycle(Lifecycle.State.STARTED) { songDeleter.state.collect(::updateState) }
+        }
+    }
+
+    override fun onStart() {
+        super.onStart()
+        if (songs.isEmpty()) {
+            // The songs are gone, or the app was restarted and has not loaded them yet.
+            dismiss()
+        }
+    }
+
+    override fun onDestroy() {
+        super.onDestroy()
+        // It is a plain dialog that would stay open otherwise.
+        warning?.dismiss()
+        warning = null
     }
 
     override fun onSaveInstanceState(outState: Bundle) {
         super.onSaveInstanceState(outState)
         outState.putInt(KEY_CHOICE, choice)
+        outState.putBoolean(KEY_STARTED, started)
     }
 
     override fun onCreateDialog(savedInstanceState: Bundle?): Dialog {
@@ -99,14 +123,14 @@ class DeleteSongsDialog : DialogFragment() {
         if (playlist != null) {
             options.add(
                 getString(R.string.fmt_delete_from_playlist, playlist.name.resolve(context)) to
-                    ::removeFromPlaylist
+                    ::removeFromPlaylist,
             )
         }
         options.add(getString(R.string.lbl_delete_from_device) to ::confirmDeviceDelete)
         choice = choice.coerceIn(options.indices)
         val dialog =
             MaterialAlertDialogBuilder(context)
-                .setTitle(context.getPlural(R.plurals.fmt_delete_songs, songs.size))
+                .setTitle(title())
                 .setSingleChoiceItems(options.map { it.first }.toTypedArray(), choice) { _, which ->
                     choice = which
                 }
@@ -118,8 +142,56 @@ class DeleteSongsDialog : DialogFragment() {
             dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
                 options[choice].second()
             }
+            updateState(songDeleter.state.value)
         }
         return dialog
+    }
+
+    private fun title(): String {
+        val context = requireContext()
+        val song = songs.singleOrNull()
+        return if (song != null) {
+            getString(
+                R.string.fmt_delete_song,
+                song.name.resolve(context),
+                song.artists.resolveNames(context),
+            )
+        } else {
+            context.getPlural(R.plurals.fmt_delete_songs, songs.size)
+        }
+    }
+
+    private fun updateState(state: SongDeleter.State) {
+        if (started && state is SongDeleter.State.Idle) {
+            dismissAllowingStateLoss()
+            return
+        }
+        if (started && state is SongDeleter.State.NeedsConsent) {
+            requestConsent(state.uris)
+            return
+        }
+        // Another deletion may still be running after its dialog was closed.
+        val deleting = started || state is SongDeleter.State.Deleting
+        isCancelable = !deleting
+        val dialog = dialog as? AlertDialog ?: return
+        dialog.setTitle(if (deleting) getString(R.string.lng_deleting) else title())
+        dialog.listView?.isEnabled = !deleting
+        // These only exist once the dialog is shown.
+        dialog.getButton(AlertDialog.BUTTON_POSITIVE)?.isEnabled = !deleting
+        dialog.getButton(AlertDialog.BUTTON_NEGATIVE)?.isEnabled = !deleting
+    }
+
+    private fun requestConsent(uris: List<Uri>) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) return
+        try {
+            val request = MediaStore.createDeleteRequest(requireContext().contentResolver, uris)
+            deleteLauncher?.launch(IntentSenderRequest.Builder(request.intentSender).build())
+            songDeleter.onConsentRequested()
+        } catch (e: Exception) {
+            L.e("Unable to ask for deleting ${uris.size} files: $e")
+            requireContext().showToast(R.string.err_delete_failed)
+            songDeleter.finish()
+        }
     }
 
     private fun removeFromPlaylist() {
@@ -132,7 +204,7 @@ class DeleteSongsDialog : DialogFragment() {
         L.d("Removing ${removed.size} songs from $playlist")
         val context = requireContext().applicationContext
         // Outlives the dialog, like the other playlist edits.
-        musicModel.rewritePlaylist(playlist, playlist.songs.filter { it !in removed })
+        musicModel.removeFromPlaylists(listOf(playlist), removed)
         context.showToast(R.string.lng_deleted_from_playlist)
         dismiss()
     }
@@ -140,9 +212,10 @@ class DeleteSongsDialog : DialogFragment() {
     private fun confirmLibraryRemove(playlist: Playlist, removed: Set<Song>) {
         // A library playlist has no songs of its own, so take the songs out of every playlist
         // below it that holds them.
+        val uids = removed.mapTo(mutableSetOf()) { it.uid }
         val holders =
             playlistTreeRepository.descendantsOf(playlist).filter { child ->
-                child.songs.any(removed::contains)
+                child.songs.any { it.uid in uids }
             }
         if (holders.isEmpty()) {
             dismiss()
@@ -155,77 +228,47 @@ class DeleteSongsDialog : DialogFragment() {
                     it.name.resolve(context)
                 }
             }
-        MaterialAlertDialogBuilder(context)
-            .setTitle(getString(R.string.fmt_delete_from_playlist, playlist.name.resolve(context)))
-            .setMessage(getString(R.string.fmt_library_remove_from, names))
-            .setPositiveButton(R.string.lbl_delete) { _, _ ->
-                L.d("Removing ${removed.size} songs from ${holders.size} playlists in $playlist")
-                musicModel.removeFromPlaylists(holders, removed)
-                context.applicationContext.showToast(R.string.lng_deleted_from_playlist)
-                dismiss()
-            }
-            .setNegativeButton(R.string.lbl_cancel, null)
-            .show()
+        warning =
+            MaterialAlertDialogBuilder(context)
+                .setTitle(
+                    getString(R.string.fmt_delete_from_playlist, playlist.name.resolve(context)),
+                )
+                .setMessage(getString(R.string.fmt_library_remove_from, names))
+                .setPositiveButton(R.string.lbl_delete) { _, _ ->
+                    L.d(
+                        "Removing ${removed.size} songs from ${holders.size} playlists in $playlist",
+                    )
+                    musicModel.removeFromPlaylists(holders, removed)
+                    context.applicationContext.showToast(R.string.lng_deleted_from_playlist)
+                    dismiss()
+                }
+                .setNegativeButton(R.string.lbl_cancel, null)
+                .show()
     }
 
     private fun confirmDeviceDelete() {
         val context = requireContext()
-        MaterialAlertDialogBuilder(context)
-            .setTitle(R.string.lbl_delete_from_device)
-            .setMessage(context.getPlural(R.plurals.fmt_delete_device_warning, songs.size))
-            .setPositiveButton(R.string.lbl_delete) { _, _ -> deleteFromDevice() }
-            .setNegativeButton(R.string.lbl_cancel, null)
-            .show()
+        val names = songs.take(MAX_NAMES).map { it.name.resolve(context) }.toMutableList()
+        if (songs.size > MAX_NAMES) {
+            names.add(context.getPlural(R.plurals.fmt_delete_more, songs.size - MAX_NAMES))
+        }
+        warning =
+            MaterialAlertDialogBuilder(context)
+                .setTitle(R.string.lbl_delete_from_device)
+                .setMessage(
+                    context.getPlural(R.plurals.fmt_delete_device_warning, songs.size) +
+                        names.joinToString("\n", prefix = "\n\n"),
+                )
+                .setPositiveButton(R.string.lbl_delete) { _, _ -> deleteFromDevice() }
+                .setNegativeButton(R.string.lbl_cancel, null)
+                .show()
     }
 
     private fun deleteFromDevice() {
-        val context = requireContext().applicationContext
-        val resolver = context.contentResolver
-        val (documents, media) =
-            songs.map { it.uri }.partition { DocumentsContract.isDocumentUri(context, it) }
-        L.d("Deleting ${documents.size} documents and ${media.size} media files")
-        lifecycleScope.launch {
-            val failed =
-                withContext(Dispatchers.IO) {
-                    documents.count { !deleteDocument(resolver, it) } +
-                        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) {
-                            media.count { !deleteMedia(resolver, it) }
-                        } else {
-                            0
-                        }
-                }
-            if (failed > 0) {
-                context.showToast(R.string.err_delete_failed)
-            }
-            if (media.isNotEmpty() && Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-                val request = MediaStore.createDeleteRequest(resolver, media)
-                deleteLauncher?.launch(IntentSenderRequest.Builder(request.intentSender).build())
-            } else {
-                finishDeviceDelete()
-            }
+        if (songDeleter.delete(songs)) {
+            started = true
+            updateState(songDeleter.state.value)
         }
-    }
-
-    private fun deleteDocument(resolver: ContentResolver, uri: Uri) =
-        try {
-            DocumentsContract.deleteDocument(resolver, uri)
-        } catch (e: Exception) {
-            L.e("Unable to delete $uri: $e")
-            false
-        }
-
-    private fun deleteMedia(resolver: ContentResolver, uri: Uri) =
-        try {
-            resolver.delete(uri, null, null) > 0
-        } catch (e: Exception) {
-            L.e("Unable to delete $uri: $e")
-            false
-        }
-
-    private fun finishDeviceDelete() {
-        // The deleted songs leave the library, queue and playlists with the next load.
-        musicModel.refresh()
-        dismissAllowingStateLoss()
     }
 
     companion object {
@@ -233,6 +276,8 @@ class DeleteSongsDialog : DialogFragment() {
         private const val KEY_SONGS = "songs"
         private const val KEY_PLAYLIST = "playlist"
         private const val KEY_CHOICE = "choice"
+        private const val KEY_STARTED = "started"
+        private const val MAX_NAMES = 5
 
         /**
          * Create a new instance.
