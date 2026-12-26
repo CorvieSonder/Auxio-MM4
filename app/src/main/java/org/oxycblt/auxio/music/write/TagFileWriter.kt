@@ -34,6 +34,8 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import org.oxycblt.auxio.R
 import org.oxycblt.auxio.music.MusicRepository
+import org.oxycblt.auxio.music.MusicSettings
+import org.oxycblt.auxio.music.locations.LocationMode
 import org.oxycblt.auxio.playback.state.PlaybackStateManager
 import org.oxycblt.auxio.playback.state.QueueChange
 import org.oxycblt.auxio.util.showToast
@@ -47,8 +49,8 @@ import timber.log.Timber as L
 /** Writes the edits of every [PendingTagSource] into the audio files. */
 interface TagFileWriter {
     /**
-     * Write every pending edit, if writing to files is turned on. The song that is playing right
-     * now is written once playback moves on.
+     * Write every pending edit, if writing to files is turned on and the music comes from chosen
+     * folders. The song that is playing right now is written once playback moves on.
      */
     fun flush()
 }
@@ -59,6 +61,7 @@ class TagFileWriterImpl
 constructor(
     @ApplicationContext private val context: Context,
     private val tagWriteSettings: TagWriteSettings,
+    private val musicSettings: MusicSettings,
     private val sources: Lazy<Set<@JvmSuppressWildcards PendingTagSource>>,
     private val musicRepository: MusicRepository,
     private val playbackManager: PlaybackStateManager,
@@ -97,7 +100,8 @@ constructor(
         val current = currentSong()
         val damaged = TagWriter.recover(context, skip = current?.uri)
         heldBack = current?.takeIf { it.uri in damaged }?.uid
-        if (!tagWriteSettings.writeToFiles) {
+        // Files found through the system media database can only be read.
+        if (!tagWriteSettings.writeToFiles || musicSettings.locationMode != LocationMode.SAF) {
             return
         }
 
