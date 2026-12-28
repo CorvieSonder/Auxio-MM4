@@ -82,6 +82,9 @@ kotlin {
 }
 
 dependencies {
+    testImplementation "junit:junit:4.13.2"
+    // Android's own JSON classes only exist on a device.
+    testImplementation "org.json:json:20250517"
     androidTestImplementation "androidx.test:runner:1.7.0"
     androidTestImplementation "androidx.test.ext:junit:1.3.0"
 

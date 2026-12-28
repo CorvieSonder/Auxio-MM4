@@ -70,7 +70,7 @@ object BackupReader {
                             val file = name.removePrefix(BackupFormat.DB_DIR)
                             if (
                                 BackupFormat.isBackedUpDatabase(
-                                    file.removeSuffix(BackupFormat.WAL_SUFFIX)
+                                    file.removeSuffix(BackupFormat.WAL_SUFFIX),
                                 )
                             ) {
                                 File(databases, file).outputStream().use { zip.copyTo(it) }
@@ -115,10 +115,11 @@ object BackupReader {
         for (file in databases.listFiles().orEmpty()) {
             val name = file.name
             if (name.endsWith(BackupFormat.WAL_SUFFIX)) continue
-            if (!versions.has(name)) return Result.Invalid
+            val version = versions.optInt(name, -1)
+            if (version < 0) return Result.Invalid
             // A database from a newer app version would make Room refuse to open it.
-            val live = context.getDatabasePath(name)
-            if (live.isFile && versions.getInt(name) > liveVersion(live)) {
+            val live = context.getDatabasePath(name).takeIf { it.isFile }?.let(::liveVersion)
+            if (BackupFormat.isTooNew(name, version, live)) {
                 return Result.TooNew(name)
             }
         }

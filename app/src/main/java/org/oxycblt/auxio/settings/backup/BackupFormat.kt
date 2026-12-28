@@ -52,6 +52,26 @@ object BackupFormat {
     /** Values holding folder permissions. These only work in the app that was granted them. */
     private const val URI_MARKER = "content://"
 
+    /**
+     * The schema version of every database that is backed up. BackupFormatTest compares this with
+     * the code of the databases.
+     */
+    val SCHEMA_VERSIONS = mapOf("user_music.db" to 75)
+
+    /**
+     * Whether a database is from a newer version of the app, so that this one could not open it.
+     *
+     * @param name The file name of the database.
+     * @param version The schema version of the database.
+     * @param live The schema version of the same database on this device, if it exists. Only used
+     *   if it is not in [SCHEMA_VERSIONS].
+     */
+    fun isTooNew(name: String, version: Int, live: Int?): Boolean {
+        // If it is not known at all, then this version of the app never opens it.
+        val supported = SCHEMA_VERSIONS[name] ?: live ?: return false
+        return version > supported
+    }
+
     /** Whether [name] is a database file this backup should include. */
     fun isBackedUpDatabase(name: String) =
         name.endsWith(".db") &&
