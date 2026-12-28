@@ -92,8 +92,14 @@ class SmartPlaylistViewModel @Inject constructor(private val ruleFile: SmartRule
     /** Do the import that was confirmed. */
     fun applyImport(plan: SmartRuleFile.Plan) {
         viewModelScope.launch(Dispatchers.IO) {
-            ruleFile.apply(plan)
-            message.put(Message.Imported(plan.added.size + plan.replaced.size))
+            try {
+                ruleFile.apply(plan)
+                message.put(Message.Imported(plan.added.size + plan.replaced.size))
+            } catch (e: Exception) {
+                L.e("Unable to save imported smart playlists")
+                L.e(e.stackTraceToString())
+                message.put(Message.Failed)
+            }
         }
     }
 
