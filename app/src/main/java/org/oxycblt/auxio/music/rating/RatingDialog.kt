@@ -57,7 +57,10 @@ class RatingDialog : ViewBindingMaterialDialogFragment<DialogRatingBinding>() {
         builder.setTitle(R.string.lbl_rating).setPositiveButton(R.string.lbl_ok) { _, _ ->
             val song = song ?: return@setPositiveButton
             val halfStars = (requireBinding().ratingBar.rating * 2).roundToInt()
-            ratingRepository.rate(song, Rating.fromHalfStars(halfStars))
+            // Only looking at the rating should not give the song one of its own.
+            if (halfStars != (ratingRepository.ratingOf(song)?.halfStars ?: 0)) {
+                ratingRepository.rate(song, Rating.fromHalfStars(halfStars))
+            }
         }
         val song = song
         if (song != null && ratingRepository.isRatedInApp(song)) {
