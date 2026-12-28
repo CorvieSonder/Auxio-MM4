@@ -18,6 +18,8 @@
  
 package org.oxycblt.auxio.music.tree
 
+import android.os.SystemClock
+import android.view.ViewConfiguration
 import android.view.ViewGroup
 import androidx.core.view.isInvisible
 import androidx.core.view.isVisible
@@ -72,8 +74,28 @@ class TreeChoiceAdapter(private val listener: Listener) :
         TreeChoiceViewHolder.from(parent)
 
     override fun onBindViewHolder(holder: TreeChoiceViewHolder, position: Int) {
-        holder.bind(getItem(position), listener)
+        holder.bind(getItem(position), singleTaps)
     }
+
+    /**
+     * Passes only the first of several quick taps on to [listener]. A tap can show another level,
+     * so the next one would hit a row that was not meant.
+     */
+    private val singleTaps =
+        object : Listener {
+            private var lastTapMs = 0L
+
+            override fun onChoose(choice: TreeChoice) = ifSingle { listener.onChoose(choice) }
+
+            override fun onOpen(playlist: Playlist) = ifSingle { listener.onOpen(playlist) }
+
+            private fun ifSingle(action: () -> Unit) {
+                val nowMs = SystemClock.uptimeMillis()
+                if (nowMs - lastTapMs < DOUBLE_TAP_MS) return
+                lastTapMs = nowMs
+                action()
+            }
+        }
 
     /** Listener for [TreeChoice] interactions. */
     interface Listener {
@@ -90,6 +112,12 @@ class TreeChoiceAdapter(private val listener: Listener) :
          * @param playlist The [Playlist] to show the children of.
          */
         fun onOpen(playlist: Playlist)
+    }
+
+    private companion object {
+        /** The longest pause between the two taps, and the second tap itself. */
+        val DOUBLE_TAP_MS =
+            ViewConfiguration.getDoubleTapTimeout() + ViewConfiguration.getTapTimeout()
     }
 }
 
@@ -143,7 +171,7 @@ class TreeChoiceViewHolder private constructor(private val binding: ItemTreeChoi
          */
         fun from(parent: ViewGroup) =
             TreeChoiceViewHolder(
-                ItemTreeChoiceBinding.inflate(parent.context.inflater, parent, false)
+                ItemTreeChoiceBinding.inflate(parent.context.inflater, parent, false),
             )
 
         /** A comparator that can be used with DiffUtil. */
