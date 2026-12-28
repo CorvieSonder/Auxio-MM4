@@ -29,6 +29,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import org.oxycblt.auxio.music.retag.SongDataStore
 import org.oxycblt.auxio.music.write.TagEditState
 import org.oxycblt.auxio.music.write.TagEditStore
 import org.oxycblt.auxio.music.write.TagFileWriter
@@ -135,7 +136,7 @@ constructor(
     private val ratingDao: RatingDao,
     private val ratingSettings: RatingSettings,
     private val tagFileWriter: Lazy<TagFileWriter>,
-) : RatingRepository, RatingSettings.Listener, TagEditStore {
+) : RatingRepository, RatingSettings.Listener, TagEditStore, SongDataStore {
     // One change at a time, so that they reach the database in the order they were made.
     @OptIn(ExperimentalCoroutinesApi::class)
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO.limitedParallelism(1))
@@ -309,6 +310,22 @@ constructor(
             fileWins = check.fileWins > 0,
             unwritten = check.changed.any { !it.written },
         )
+    }
+
+    override suspend fun moveSongs(moves: Map<Music.UID, Music.UID>) {
+        val stored = mutex.withLock {
+            for ((old, new) in moves) {
+                ratingDao.move(old, new)
+                ratingDao.deleteRating(old)
+            }
+            ratingDao.getRatings().associate { it.songUid to it.halfStars }
+        }
+        withContext(Dispatchers.Main) {
+            val moved = moves.values.toSet()
+            // Keep anything that was rated in the meantime.
+            appRatings = stored.filterKeys { it in moved } + (appRatings - moves.keys)
+            dispatchChange()
+        }
     }
 
     override fun onRatingSettingsChanged() {

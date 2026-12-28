@@ -28,6 +28,7 @@ import dagger.hilt.android.qualifiers.ApplicationContext
 import dagger.hilt.components.SingletonComponent
 import dagger.multibindings.IntoSet
 import javax.inject.Singleton
+import org.oxycblt.auxio.music.retag.SongDataStore
 import org.oxycblt.auxio.music.write.PendingTagSource
 import org.oxycblt.auxio.music.write.TagEditStore
 
@@ -39,6 +40,8 @@ interface GenreModule {
     @Binds @IntoSet fun pendingTags(source: GenrePendingSource): PendingTagSource
 
     @Binds @IntoSet fun edits(genreRepository: GenreRepositoryImpl): TagEditStore
+
+    @Binds @IntoSet fun songData(genreRepository: GenreRepositoryImpl): SongDataStore
 }
 
 @Module

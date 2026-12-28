@@ -36,6 +36,7 @@ import org.oxycblt.auxio.music.MusicRepository.IndexingWorker
 import org.oxycblt.auxio.music.genre.GenreRepository
 import org.oxycblt.auxio.music.locations.LocationMode
 import org.oxycblt.auxio.music.mood.MoodRepository
+import org.oxycblt.auxio.music.retag.SongMover
 import org.oxycblt.auxio.music.shim.WriteOnlyMutableCache
 import org.oxycblt.auxio.music.tags.moodsIn
 import org.oxycblt.auxio.music.tags.moodsOf
@@ -282,6 +283,7 @@ constructor(
     private val musicSettings: MusicSettings,
     private val moodRepository: MoodRepository,
     private val genreRepository: GenreRepository,
+    private val songMover: SongMover,
     private val tagEditStores: Set<@JvmSuppressWildcards TagEditStore>,
     private val tagFileWriter: Lazy<TagFileWriter>,
 ) : MusicRepository {
@@ -554,9 +556,11 @@ constructor(
                     result.library
                 }
             // Only now, as the library from the cache does not show what the files hold.
+            val moved = orNull { songMover.moveChangedSongs(library) }
+            library = moved ?: library
             val files = library.files()
-            val checks = tagEditStores.map { it.checkFiles(files, loadStartMs) }
-            if (tagEdits != oldTagEdits || checks.any { it.fileWins }) {
+            val checks = tagEditStores.mapNotNull { orNull { it.checkFiles(files, loadStartMs) } }
+            if (tagEdits != oldTagEdits || moved != null || checks.any { it.fileWins }) {
                 L.d("Edits of tags changed while loading, applying them again")
                 library =
                     library.withTagOverrides(
@@ -576,6 +580,17 @@ constructor(
         L.d("Indexing complete")
         emitIndexingCompletion(null)
     }
+
+    /** Run something that the library can do without, such as when the storage is full. */
+    private suspend fun <T> orNull(block: suspend () -> T): T? =
+        try {
+            block()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            L.e("Unable to update stored song data: ${e.stackTraceToString()}")
+            null
+        }
 
     private suspend fun emitIndexingProgress(progress: IndexingProgress) {
         yield()

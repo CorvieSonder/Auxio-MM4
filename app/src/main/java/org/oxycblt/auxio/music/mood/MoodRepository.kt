@@ -23,6 +23,7 @@ import javax.inject.Inject
 import javax.inject.Singleton
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import org.oxycblt.auxio.music.retag.SongDataStore
 import org.oxycblt.auxio.music.tags.moodsIn
 import org.oxycblt.auxio.music.write.TagEditState
 import org.oxycblt.auxio.music.write.TagEditStore
@@ -71,7 +72,7 @@ interface MoodRepository {
 class MoodRepositoryImpl
 @Inject
 constructor(private val moodDao: MoodDao, private val tagFileWriter: Lazy<TagFileWriter>) :
-    MoodRepository, TagEditStore {
+    MoodRepository, TagEditStore, SongDataStore {
     private val mutex = Mutex()
     @Volatile private var cached: Map<Music.UID, List<String>>? = null
 
@@ -134,6 +135,13 @@ constructor(private val moodDao: MoodDao, private val tagFileWriter: Lazy<TagFil
             fileWins = check.fileWins > 0,
             unwritten = check.changed.any { !it.written },
         )
+    }
+
+    override suspend fun moveSongs(moves: Map<Music.UID, Music.UID>) = mutex.withLock {
+        moves.forEach { (old, new) -> moodDao.move(old, new) }
+        remove(moves.keys.toList())
+        reloadLocked()
+        Unit
     }
 
     private fun rowOf(state: TagEditState, names: List<String>) =

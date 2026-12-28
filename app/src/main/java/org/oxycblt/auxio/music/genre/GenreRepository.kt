@@ -23,6 +23,7 @@ import javax.inject.Inject
 import javax.inject.Singleton
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import org.oxycblt.auxio.music.retag.SongDataStore
 import org.oxycblt.auxio.music.write.TagEditState
 import org.oxycblt.auxio.music.write.TagEditStore
 import org.oxycblt.auxio.music.write.TagFileWriter
@@ -70,7 +71,7 @@ interface GenreRepository {
 class GenreRepositoryImpl
 @Inject
 constructor(private val genreDao: GenreDao, private val tagFileWriter: Lazy<TagFileWriter>) :
-    GenreRepository, TagEditStore {
+    GenreRepository, TagEditStore, SongDataStore {
     private val mutex = Mutex()
     @Volatile private var cached: Map<Music.UID, List<String>>? = null
 
@@ -133,6 +134,13 @@ constructor(private val genreDao: GenreDao, private val tagFileWriter: Lazy<TagF
             fileWins = check.fileWins > 0,
             unwritten = check.changed.any { !it.written },
         )
+    }
+
+    override suspend fun moveSongs(moves: Map<Music.UID, Music.UID>) = mutex.withLock {
+        moves.forEach { (old, new) -> genreDao.move(old, new) }
+        remove(moves.keys.toList())
+        reloadLocked()
+        Unit
     }
 
     private fun rowOf(state: TagEditState, names: List<String>) =

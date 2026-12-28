@@ -88,6 +88,10 @@ interface RatingDao {
     @Query("SELECT * FROM RatedSong WHERE songUid = :songUid")
     suspend fun getRating(songUid: Music.UID): RatedSong?
 
+    /** Give the edit of a song to another one, unless that has its own. */
+    @Query("UPDATE OR IGNORE RatedSong SET songUid = :new WHERE songUid = :old")
+    suspend fun move(old: Music.UID, new: Music.UID)
+
     /** Remember the date of a song's file after the app wrote to it. */
     @Query("UPDATE RatedSong SET writtenFileMs = :fileMs WHERE songUid = :songUid")
     suspend fun setWrittenFileMs(songUid: Music.UID, fileMs: Long?)
