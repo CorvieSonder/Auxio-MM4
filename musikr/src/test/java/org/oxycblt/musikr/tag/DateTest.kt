@@ -80,6 +80,22 @@ class DateTest {
     }
 
     @Test
+    fun date_from_ownString() {
+        // Dates are stored as strings in the cache, so each one has to survive the way back.
+        for (date in
+            listOf(
+                "2016",
+                "2016-08",
+                "2016-08-16",
+                "2016-08-16T00Z",
+                "2016-08-16T00:01Z",
+                "2016-08-16T00:01:02Z",
+            )) {
+            assertEquals(date, Date.from(date).toString())
+        }
+    }
+
+    @Test
     fun date_from_wack() {
         assertEquals(null, Date.from(0))
         assertEquals(null, Date.from(""))
