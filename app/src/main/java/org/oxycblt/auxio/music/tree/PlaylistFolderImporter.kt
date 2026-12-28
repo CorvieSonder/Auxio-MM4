@@ -234,10 +234,20 @@ constructor(
         }
     }
 
-    internal suspend fun read(treeUri: Uri, file: PlaylistDocument): ImportedPlaylist? =
-        externalPlaylistManager.import(
-            DocumentsContract.buildDocumentUriUsingTree(treeUri, file.id)
-        )
+    /** The contents of the playlist [file], or null if it cannot be read. */
+    internal suspend fun read(treeUri: Uri, file: PlaylistDocument): ImportedPlaylist? {
+        val uri = DocumentsContract.buildDocumentUriUsingTree(treeUri, file.id)
+        externalPlaylistManager.import(uri)?.let {
+            return it
+        }
+        // That is also null for a file without songs, which is a valid empty playlist.
+        return try {
+            emptyPlaylistOf(PlaylistSyncRepository.readText(context.contentResolver, uri))
+        } catch (e: Exception) {
+            L.e("Unable to read ${file.name}: $e")
+            null
+        }
+    }
 
     /**
      * The name of an imported playlist: the #PLAYLIST name if the file has one, otherwise the file
@@ -320,6 +330,25 @@ constructor(
     }
 
     companion object {
+        /**
+         * The playlist in an M3U [text] that lists no songs. Null if it does list some, or if it is
+         * empty altogether, as that is more likely a failed copy than an empty playlist.
+         */
+        internal fun emptyPlaylistOf(text: String): ImportedPlaylist? {
+            val lines =
+                text.lines().map { it.removePrefix("\uFEFF").trim() }.filter { it.isNotEmpty() }
+            if (lines.isEmpty() || lines.any { !it.startsWith("#") }) {
+                return null
+            }
+            val name =
+                lines
+                    .firstOrNull { it.startsWith("#PLAYLIST:") }
+                    ?.removePrefix("#PLAYLIST:")
+                    ?.trim()
+                    ?.ifEmpty { null }
+            return ImportedPlaylist(name, listOf())
+        }
+
         /** The file MediaMonkey writes into a folder when it exported all of its playlists. */
         const val FULL_EXPORT_MARKER = "_mm-full-export.txt"
         private val COPY_SUFFIX = Regex(" \\(\\d+\\)$")
