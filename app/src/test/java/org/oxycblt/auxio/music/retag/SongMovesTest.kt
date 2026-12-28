@@ -67,4 +67,15 @@ class SongMovesTest {
         assertEquals(emptyMap<Music.UID, Music.UID>(), moves(known, song("1", b), song("2", a)))
         assertEquals(mapOf(a to b), moves(known, song("1", b), song("2", b)))
     }
+
+    @Test
+    fun chained() {
+        assertEquals(mapOf(a to c, b to c), chainSongMoves(mapOf(a to b), mapOf(b to c)))
+        assertEquals(mapOf(a to b), chainSongMoves(mapOf(a to b), mapOf()))
+    }
+
+    @Test
+    fun chainedBackToTheStart() {
+        assertEquals(mapOf(b to a), chainSongMoves(mapOf(a to b), mapOf(b to a)))
+    }
 }

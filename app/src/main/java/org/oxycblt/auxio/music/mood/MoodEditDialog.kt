@@ -66,7 +66,7 @@ class MoodEditDialog : ViewBindingMaterialDialogFragment<DialogMoodEditBinding>(
         builder
             .setTitle(
                 if (songs.size > 1) getString(R.string.fmt_edit_moods_songs, songs.size)
-                else getString(R.string.lbl_edit_moods)
+                else getString(R.string.lbl_edit_moods),
             )
             .setPositiveButton(R.string.lbl_ok) { _, _ -> apply() }
         if (songs.any { moodRepository.isEdited(it) }) {
@@ -176,7 +176,7 @@ class MoodEditDialog : ViewBindingMaterialDialogFragment<DialogMoodEditBinding>(
         chip.isChecked = choice.state != State.NONE
         chip.setCheckedIconResource(
             if (choice.state == State.SOME) R.drawable.ic_mood_partial_20
-            else R.drawable.ic_check_20
+            else R.drawable.ic_check_20,
         )
     }
 

@@ -32,9 +32,15 @@ interface SongMover {
      * Move the data of every song that has another [Music.UID] than at the last load.
      *
      * @param library The library that was just loaded from the files.
-     * @return The library with its playlists updated, or null if no song has moved.
+     * @return The result, or null if no song has moved.
      */
-    suspend fun moveChangedSongs(library: MutableLibrary): MutableLibrary?
+    suspend fun moveChangedSongs(library: MutableLibrary): Result?
+
+    /**
+     * @param library The library with its playlists updated.
+     * @param moves The new [Music.UID] of each song that has moved, by its old one.
+     */
+    data class Result(val library: MutableLibrary, val moves: Map<Music.UID, Music.UID>)
 }
 
 class SongMoverImpl
@@ -43,15 +49,15 @@ constructor(
     private val knownSongDao: KnownSongDao,
     private val stores: Set<@JvmSuppressWildcards SongDataStore>,
 ) : SongMover {
-    override suspend fun moveChangedSongs(library: MutableLibrary): MutableLibrary? {
+    override suspend fun moveChangedSongs(library: MutableLibrary): SongMover.Result? {
         val known = knownSongDao.getAll()
         val current = library.files().values.flatten().map { it.toKnownSong() }
         val moves = findSongMoves(known, current)
-        var moved: MutableLibrary? = null
+        var result: SongMover.Result? = null
         if (moves.isNotEmpty()) {
             L.d("Moving the data of ${moves.size} songs with new tags")
             stores.forEach { it.moveSongs(moves) }
-            moved = library.withMovedSongs(moves)
+            result = SongMover.Result(library.withMovedSongs(moves), moves)
         }
         // Last, so that all of this is repeated if it does not finish. Files that are missing stay
         // known, as they may be back later, such as on a memory card.
@@ -59,7 +65,7 @@ constructor(
         if (changed.isNotEmpty()) {
             knownSongDao.insert(changed)
         }
-        return moved
+        return result
     }
 
     private fun SongFile.toKnownSong() = KnownSong(path.toKey(), uid, durationMs)

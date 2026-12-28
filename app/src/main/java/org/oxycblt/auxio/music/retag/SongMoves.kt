@@ -43,4 +43,17 @@ fun findSongMoves(known: List<KnownSong>, current: List<KnownSong>): Map<Music.U
     return moves
 }
 
+/**
+ * Add new moves to earlier ones, so that every old [Music.UID] leads to the latest one.
+ *
+ * @param earlier The moves so far.
+ * @param new The moves that happened after them, from [findSongMoves].
+ * @return All moves together.
+ */
+fun chainSongMoves(
+    earlier: Map<Music.UID, Music.UID>,
+    new: Map<Music.UID, Music.UID>,
+): Map<Music.UID, Music.UID> =
+    (earlier.mapValues { (_, uid) -> new[uid] ?: uid } + new).filter { (old, uid) -> old != uid }
+
 private const val MAX_DURATION_DIFFERENCE_MS = 1000

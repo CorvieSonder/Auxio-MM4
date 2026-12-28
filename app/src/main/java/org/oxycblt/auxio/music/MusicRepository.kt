@@ -37,6 +37,7 @@ import org.oxycblt.auxio.music.genre.GenreRepository
 import org.oxycblt.auxio.music.locations.LocationMode
 import org.oxycblt.auxio.music.mood.MoodRepository
 import org.oxycblt.auxio.music.retag.SongMover
+import org.oxycblt.auxio.music.retag.chainSongMoves
 import org.oxycblt.auxio.music.shim.WriteOnlyMutableCache
 import org.oxycblt.auxio.music.tags.moodsIn
 import org.oxycblt.auxio.music.tags.moodsOf
@@ -167,7 +168,8 @@ interface MusicRepository {
      * files.
      *
      * @param songs The [Song]s to change.
-     * @param change The genres to add and remove. Null resets the songs to the genres in their files.
+     * @param change The genres to add and remove. Null resets the songs to the genres in their
+     *   files.
      */
     suspend fun editGenres(songs: List<Song>, change: NameChange?)
 
@@ -374,6 +376,23 @@ constructor(
     private var playlistEdits = 0
 
     /**
+     * The songs that got another [Music.UID] since the app was started, from [chainSongMoves]. Only
+     * use while holding [libraryMutex].
+     */
+    private var songMoves = mapOf<Music.UID, Music.UID>()
+
+    /**
+     * Get songs as they are in this library. The screens may still hold them as they were before
+     * the last load, where songs with new tags had another [Music.UID].
+     *
+     * @param songs The songs to look up.
+     * @return The songs in the same order. The ones that are gone are kept as they are.
+     */
+    private fun Library.currentSongs(songs: List<Song>) = songs.map { song ->
+        findSong(song.uid) ?: songMoves[song.uid]?.let(::findSong) ?: song
+    }
+
+    /**
      * Change the playlists of the current library.
      *
      * @param edit Make the change and return the new library, or null if there is nothing to
@@ -397,7 +416,7 @@ constructor(
     override suspend fun createPlaylist(name: String, songs: List<Song>) =
         editPlaylists { library ->
             L.d("Creating playlist $name with ${songs.size} songs")
-            library.createPlaylist(name, songs)
+            library.createPlaylist(name, library.currentSongs(songs))
         }
 
     override suspend fun renamePlaylist(playlist: Playlist, name: String) =
@@ -446,7 +465,7 @@ constructor(
         change: NameChange?,
         namesOf: (Song) -> List<String>,
     ): Map<Song, List<String>?> {
-        val current = songs.map { findSong(it.uid) ?: it }
+        val current = currentSongs(songs)
         if (change == null) return current.associateWith { null }
         return current
             .associateWith { change.applyTo(namesOf(it)) }
@@ -498,14 +517,14 @@ constructor(
         editPlaylists { library ->
             val current = library.findPlaylist(playlist.uid) ?: return@editPlaylists null
             L.d("Adding ${songs.size} songs to $current")
-            library.addToPlaylist(current, songs)
+            library.addToPlaylist(current, library.currentSongs(songs))
         }
 
     override suspend fun rewritePlaylist(playlist: Playlist, songs: List<Song>) =
         editPlaylists { library ->
             val current = library.findPlaylist(playlist.uid) ?: return@editPlaylists null
             L.d("Rewriting $current with ${songs.size} songs")
-            library.rewritePlaylist(current, songs)
+            library.rewritePlaylist(current, library.currentSongs(songs))
         }
 
     @Synchronized
@@ -589,7 +608,10 @@ constructor(
                 }
             // Only now, as the library from the cache does not show what the files hold.
             val moved = orNull { songMover.moveChangedSongs(library) }
-            library = moved ?: library
+            if (moved != null) {
+                library = moved.library
+                songMoves = chainSongMoves(songMoves, moved.moves)
+            }
             val files = library.files()
             val checks = tagEditStores.mapNotNull { orNull { it.checkFiles(files, loadStartMs) } }
             if (tagEdits != oldTagEdits || moved != null || checks.any { it.fileWins }) {

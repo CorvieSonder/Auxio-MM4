@@ -144,7 +144,8 @@ constructor(
      * Change the genres of [Song]s.
      *
      * @param songs The [Song]s to change.
-     * @param change The genres to add and remove. Null resets the songs to the genres in their files.
+     * @param change The genres to add and remove. Null resets the songs to the genres in their
+     *   files.
      */
     fun editGenres(songs: List<Song>, change: NameChange?) {
         if (songs.isEmpty() || change?.isEmpty == true) return

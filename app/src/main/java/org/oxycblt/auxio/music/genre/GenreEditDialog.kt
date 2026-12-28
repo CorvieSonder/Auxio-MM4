@@ -56,7 +56,9 @@ class GenreEditDialog : ViewBindingMaterialDialogFragment<DialogGenreEditBinding
     /** The chosen state of each genre shown, in the order shown. */
     private val genres = mutableListOf<GenreChoice>()
 
-    /** The typed text when a genre was last tapped, which means that it was only used to find it. */
+    /**
+     * The typed text when a genre was last tapped, which means that it was only used to find it.
+     */
     private var searched: String? = null
 
     private val songs: List<Song> by lazy {
@@ -216,7 +218,8 @@ class GenreEditDialog : ViewBindingMaterialDialogFragment<DialogGenreEditBinding
     }
 
     private fun apply() {
-        // Text that was typed but not added yet counts too, unless it was only used to find a genre.
+        // Text that was typed but not added yet counts too, unless it was only used to find a
+        // genre.
         if (typed() != searched) {
             addTyped()
         }
