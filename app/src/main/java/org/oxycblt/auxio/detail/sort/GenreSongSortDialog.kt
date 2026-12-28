@@ -52,6 +52,8 @@ class GenreSongSortDialog : SortDialog() {
         detailModel.applyGenreSongSort(sort)
     }
 
+    override val showsRatingFilter = true
+
     override fun getModeChoices() =
         listOf(
             Sort.Mode.ByName,
@@ -59,6 +61,7 @@ class GenreSongSortDialog : SortDialog() {
             Sort.Mode.ByAlbum,
             Sort.Mode.ByDate,
             Sort.Mode.ByDuration,
+            Sort.Mode.ByRating,
         )
 
     private fun updateGenre(genre: Genre?) {

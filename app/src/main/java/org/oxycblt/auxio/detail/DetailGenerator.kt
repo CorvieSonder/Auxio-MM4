@@ -25,6 +25,7 @@ import org.oxycblt.auxio.list.ListSettings
 import org.oxycblt.auxio.list.sort.Sort
 import org.oxycblt.auxio.music.MusicRepository
 import org.oxycblt.auxio.music.MusicType
+import org.oxycblt.auxio.music.rating.RatingRepository
 import org.oxycblt.musikr.Album
 import org.oxycblt.musikr.Artist
 import org.oxycblt.musikr.Composer
@@ -68,20 +69,39 @@ interface DetailGenerator {
 
 class DetailGeneratorFactoryImpl
 @Inject
-constructor(private val listSettings: ListSettings, private val musicRepository: MusicRepository) :
-    DetailGenerator.Factory {
+constructor(
+    private val listSettings: ListSettings,
+    private val musicRepository: MusicRepository,
+    private val ratingRepository: RatingRepository,
+) : DetailGenerator.Factory {
     override fun create(invalidator: DetailGenerator.Invalidator): DetailGenerator =
-        DetailGeneratorImpl(invalidator, listSettings, musicRepository)
+        DetailGeneratorImpl(invalidator, listSettings, musicRepository, ratingRepository)
 }
 
 private class DetailGeneratorImpl(
     private val invalidator: DetailGenerator.Invalidator,
     private val listSettings: ListSettings,
     private val musicRepository: MusicRepository,
-) : DetailGenerator, MusicRepository.UpdateListener, ListSettings.Listener {
+    private val ratingRepository: RatingRepository,
+) :
+    DetailGenerator,
+    MusicRepository.UpdateListener,
+    ListSettings.Listener,
+    RatingRepository.Listener {
     override fun attach() {
         listSettings.registerListener(this)
         musicRepository.addUpdateListener(this)
+        ratingRepository.addListener(this)
+    }
+
+    override fun onRatingsChanged() {
+        // Replace the lists so that the ratings of the songs are rebound.
+        invalidator.invalidate(MusicType.ALBUMS, -1)
+        invalidator.invalidate(MusicType.ARTISTS, -1)
+        invalidator.invalidate(MusicType.GENRES, -1)
+        invalidator.invalidate(MusicType.PLAYLISTS, -1)
+        invalidator.invalidate(MusicType.COMPOSERS, -1)
+        invalidator.invalidate(MusicType.MOODS, -1)
     }
 
     override fun onAlbumSongSortChanged() {
@@ -123,6 +143,7 @@ private class DetailGeneratorImpl(
     }
 
     override fun release() {
+        ratingRepository.removeListener(this)
         listSettings.unregisterListener(this)
         musicRepository.removeUpdateListener(this)
     }
@@ -142,7 +163,7 @@ private class DetailGeneratorImpl(
 
     override fun album(uid: Music.UID): Detail<Album>? {
         val album = musicRepository.library?.findAlbum(uid) ?: return null
-        val songs = listSettings.albumSongSort.songs(album.songs)
+        val songs = listSettings.albumSongSort.songs(album.songs).filterByRating()
         val discs = songs.groupBy { it.disc }
         val section =
             if (discs.size > 1) {
@@ -186,7 +207,10 @@ private class DetailGeneratorImpl(
                 DetailSection.Albums(category, ARTIST_ALBUM_SORT.albums(albums))
             }
         if (artist.songs.isNotEmpty()) {
-            val songs = DetailSection.Songs(listSettings.artistSongSort.songs(artist.songs))
+            val songs =
+                DetailSection.Songs(
+                    listSettings.artistSongSort.songs(artist.songs).filterByRating()
+                )
             sections.add(songs)
         }
         return Detail(artist, sections)
@@ -195,32 +219,40 @@ private class DetailGeneratorImpl(
     override fun composer(uid: Music.UID): Detail<Composer>? {
         val composer = musicRepository.library?.findComposer(uid) ?: return null
         val artists = DetailSection.Artists(GENRE_ARTIST_SORT.artists(composer.artists))
-        val songs = DetailSection.Songs(listSettings.composerSongSort.songs(composer.songs))
+        val songs =
+            DetailSection.Songs(
+                listSettings.composerSongSort.songs(composer.songs).filterByRating()
+            )
         return Detail(composer, listOf(artists, songs))
     }
 
     override fun mood(uid: Music.UID): Detail<Mood>? {
         val mood = musicRepository.library?.findMood(uid) ?: return null
         val artists = DetailSection.Artists(GENRE_ARTIST_SORT.artists(mood.artists))
-        val songs = DetailSection.Songs(listSettings.moodSongSort.songs(mood.songs))
+        val songs =
+            DetailSection.Songs(listSettings.moodSongSort.songs(mood.songs).filterByRating())
         return Detail(mood, listOf(artists, songs))
     }
 
     override fun genre(uid: Music.UID): Detail<Genre>? {
         val genre = musicRepository.library?.findGenre(uid) ?: return null
         val artists = DetailSection.Artists(GENRE_ARTIST_SORT.artists(genre.artists))
-        val songs = DetailSection.Songs(listSettings.genreSongSort.songs(genre.songs))
+        val songs =
+            DetailSection.Songs(listSettings.genreSongSort.songs(genre.songs).filterByRating())
         return Detail(genre, listOf(artists, songs))
     }
 
     override fun playlist(uid: Music.UID): Detail<Playlist>? {
         val playlist = musicRepository.library?.findPlaylist(uid) ?: return null
         if (playlist.songs.isNotEmpty()) {
-            val songs = DetailSection.Songs(playlist.songs)
+            val songs = DetailSection.Songs(playlist.songs.filterByRating())
             return Detail(playlist, listOf(songs))
         }
         return Detail(playlist, listOf())
     }
+
+    private fun List<Song>.filterByRating() =
+        ratingRepository.filterSongs(this, ratingRepository.detailMinRating)
 
     private companion object {
         val ARTIST_ALBUM_SORT = Sort(Sort.Mode.ByDate, Sort.Direction.DESCENDING)

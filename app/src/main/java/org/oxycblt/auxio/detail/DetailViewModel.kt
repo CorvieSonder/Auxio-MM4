@@ -42,6 +42,8 @@ import org.oxycblt.auxio.list.sort.Sort
 import org.oxycblt.auxio.music.MusicRepository
 import org.oxycblt.auxio.music.MusicSettings
 import org.oxycblt.auxio.music.MusicType
+import org.oxycblt.auxio.music.rating.Ratings
+import org.oxycblt.auxio.music.rating.rating
 import org.oxycblt.auxio.music.tags.composers
 import org.oxycblt.auxio.music.tags.moods
 import org.oxycblt.auxio.playback.PlaySong
@@ -657,6 +659,9 @@ constructor(
                 .takeIf { it.isNotEmpty() }
                 ?.let { add(SongProperty(R.string.lbl_mood, SongProperty.Value.Text(it))) }
             song.date?.let { add(SongProperty(R.string.lbl_date, SongProperty.Value.ItemDate(it))) }
+            song.rating?.let {
+                add(SongProperty(R.string.lbl_rating, SongProperty.Value.ItemRating(it)))
+            }
             song.track?.let {
                 add(SongProperty(R.string.lbl_track, SongProperty.Value.Number(it, null)))
             }
@@ -689,7 +694,7 @@ constructor(
         list: MutableStateFlow<List<Item>>,
         instructions: MutableEvent<UpdateInstructions>,
         replace: Int?,
-        songHeader: (Int) -> PlainHeader = { SortHeader(it) },
+        songHeader: (Int) -> PlainHeader = { SortHeader(it, Ratings.repository?.detailMinRating) },
     ) {
         if (detail == null) {
             parent.value = null
@@ -711,7 +716,8 @@ constructor(
                         section.items
                     }
                     is DetailSection.Discs -> {
-                        val header = SortHeader(section.stringRes)
+                        val header =
+                            SortHeader(section.stringRes, Ratings.repository?.detailMinRating)
                         if (newList.isNotEmpty()) {
                             newList.add(PlainDivider(header))
                         }
@@ -756,7 +762,7 @@ constructor(
                 playlistSongInstructions,
                 null,
             ) {
-                EditHeader(it)
+                EditHeader(it, Ratings.repository?.detailMinRating)
             }
             return
         }
