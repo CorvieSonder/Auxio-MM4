@@ -23,7 +23,9 @@ import android.os.SystemClock
 import android.view.LayoutInflater
 import androidx.appcompat.app.AlertDialog
 import androidx.core.view.isVisible
+import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
+import androidx.lifecycle.repeatOnLifecycle
 import dagger.hilt.android.AndroidEntryPoint
 import javax.inject.Inject
 import kotlin.math.roundToInt
@@ -55,7 +57,7 @@ class SleepTimerDialog : ViewBindingMaterialDialogFragment<DialogSleepTimerBindi
         builder.setTitle(R.string.lbl_sleep_timer)
         if (openedRunning) {
             builder.setPositiveButton(R.string.lbl_ok, null).setNegativeButton(
-                R.string.lbl_sleep_stop
+                R.string.lbl_sleep_stop,
             ) { _, _ ->
                 sleepTimer.cancel()
             }
@@ -87,9 +89,12 @@ class SleepTimerDialog : ViewBindingMaterialDialogFragment<DialogSleepTimerBindi
         if (openedRunning) {
             collectImmediately(sleepTimer.state, ::updateState)
             viewLifecycleOwner.lifecycleScope.launch {
-                while (true) {
-                    delay(TICK_MS)
-                    updateState(sleepTimer.state.value)
+                // The dialog cannot be closed in the background, where the timer may end.
+                viewLifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) {
+                    while (true) {
+                        delay(TICK_MS)
+                        updateState(sleepTimer.state.value)
+                    }
                 }
             }
             return
