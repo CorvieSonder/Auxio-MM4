@@ -92,15 +92,20 @@ fun exportChoiceOf(
  * A new series starts once a sync confirmed the last change. So for a change of the same series as
  * the one it applied last, MediaMonkey knows that the base in the file is older than that one.
  *
+ * The number is the time of the change. If it only counted up, then restoring an older backup of
+ * the app could give the same ID to two changes, and MediaMonkey would ignore the second one.
+ *
  * @param last The ID of the change that was last sent, or null if a sync confirmed it since.
  * @param repeated Whether the same change is sent again. It then keeps its ID.
+ * @param now The current time in seconds.
  * @param newSeries Creates the name of a new series.
  */
-fun changeIdAfter(last: String?, repeated: Boolean, newSeries: () -> String): String {
-    if (last == null) return "${newSeries()}.1"
+fun changeIdAfter(last: String?, repeated: Boolean, now: Long, newSeries: () -> String): String {
+    if (last == null) return "${newSeries()}.$now"
     if (repeated) return last
-    val number = last.substringAfterLast('.').toIntOrNull() ?: 0
-    return "${last.substringBeforeLast('.')}.${number + 1}"
+    // The clock may have been set back since.
+    val number = maxOf(now, (last.substringAfterLast('.').toLongOrNull() ?: 0) + 1)
+    return "${last.substringBeforeLast('.')}.$number"
 }
 
 /**

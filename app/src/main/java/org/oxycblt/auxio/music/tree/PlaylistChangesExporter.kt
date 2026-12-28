@@ -142,6 +142,7 @@ constructor(
                             lastSent != null &&
                                 PlaylistState.of(lastSent) == state &&
                                 lastSent.library == library,
+                        now = System.currentTimeMillis() / 1000,
                     ) {
                         UUID.randomUUID().toString()
                     }

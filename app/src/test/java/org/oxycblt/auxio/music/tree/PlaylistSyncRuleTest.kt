@@ -119,11 +119,14 @@ class PlaylistSyncRuleTest {
 
     @Test
     fun changeIds() {
-        val first = changeIdAfter(null, false) { "s" }
-        assertEquals("s.1", first)
-        assertEquals("s.1", changeIdAfter(first, true) { "t" })
-        assertEquals("s.2", changeIdAfter(first, false) { "t" })
-        assertEquals("t.1", changeIdAfter(null, false) { "t" })
+        val first = changeIdAfter(null, false, 100) { "s" }
+        assertEquals("s.100", first)
+        assertEquals("s.100", changeIdAfter(first, true, 200) { "t" })
+        assertEquals("s.200", changeIdAfter(first, false, 200) { "t" })
+        assertEquals("t.200", changeIdAfter(null, false, 200) { "t" })
+        // Always a new number, even right after the last change or if the clock was set back.
+        assertEquals("s.101", changeIdAfter(first, false, 100) { "t" })
+        assertEquals("s.101", changeIdAfter(first, false, 50) { "t" })
     }
 
     @Test
