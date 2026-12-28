@@ -132,7 +132,7 @@ constructor(private val genreDao: GenreDao, private val tagFileWriter: Lazy<TagF
         }
         TagEditStore.Result(
             fileWins = check.fileWins > 0,
-            unwritten = check.changed.any { !it.written },
+            unwritten = check.unwritten,
         )
     }
 

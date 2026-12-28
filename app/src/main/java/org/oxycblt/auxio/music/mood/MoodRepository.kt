@@ -133,7 +133,7 @@ constructor(private val moodDao: MoodDao, private val tagFileWriter: Lazy<TagFil
         }
         TagEditStore.Result(
             fileWins = check.fileWins > 0,
-            unwritten = check.changed.any { !it.written },
+            unwritten = check.unwritten,
         )
     }
 

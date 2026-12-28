@@ -189,4 +189,15 @@ class EditRuleTest {
         val second = edit(sad, setOf(happy), writtenFileMs = 15, changedMs = 20)
         assertEquals(second, editOf(written, sad))
     }
+
+    @Test
+    fun check_reportsEditsThatStillWait() {
+        // Nothing to store, but it was not written the last time.
+        val waiting = edit(calm, setOf(happy))
+        assertEquals(EditCheck(emptyList(), emptyList(), 0, true), check(waiting, "Happy"))
+        assertEquals(
+            EditCheck(emptyList(), emptyList(), 0),
+            check(waiting.copy(written = true), "Calm"),
+        )
+    }
 }

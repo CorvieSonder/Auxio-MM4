@@ -308,7 +308,7 @@ constructor(
         }
         return TagEditStore.Result(
             fileWins = check.fileWins > 0,
-            unwritten = check.changed.any { !it.written },
+            unwritten = check.unwritten,
         )
     }
 

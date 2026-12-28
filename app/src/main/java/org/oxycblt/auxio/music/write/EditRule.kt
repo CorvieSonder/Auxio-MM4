@@ -91,11 +91,13 @@ fun outcomeOf(
  * @param changed The edits to store again.
  * @param removed The edits to remove.
  * @param fileWins How many of [removed] differ from the file, so that the song looks different now.
+ * @param unwritten Whether any edit still has to be written, no matter if it is in [changed].
  */
 data class EditCheck(
     val changed: List<TagEditState>,
     val removed: List<TagEditState>,
     val fileWins: Int,
+    val unwritten: Boolean = false,
 )
 
 /**
@@ -115,6 +117,7 @@ fun checkEdits(
     val changed = mutableListOf<TagEditState>()
     val removed = mutableListOf<TagEditState>()
     var fileWins = 0
+    var unwritten = false
     for (edit in edits) {
         val songFiles = files[edit.uid] ?: continue
         val copies = songFiles.map(valueOf)
@@ -140,8 +143,9 @@ fun checkEdits(
                 }
             }
         if (new == null) removed.add(edit) else if (new != edit) changed.add(new)
+        unwritten = unwritten || new?.written == false
     }
-    return EditCheck(changed, removed, fileWins)
+    return EditCheck(changed, removed, fileWins, unwritten)
 }
 
 /**
