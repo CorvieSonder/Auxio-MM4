@@ -78,6 +78,60 @@ class SmartRuleFileTest {
     }
 
     @Test
+    fun import_matchesIdsBeforeNames() {
+        // In MediaMonkey, "Pop" was renamed to "Rock", and a new "Pop" was made.
+        val linked = saved("Pop", pop, mmId = "40")
+        val new = """{"name":"Pop","mmId":"50","rules":$pop}"""
+        for (renamed in
+            listOf(
+                """{"name":"Rock","mmId":"40","auxioId":"${linked.uid}","rules":$rock}""",
+                """{"name":"Rock","mmId":"40","rules":$rock}""",
+            )) {
+            for (file in listOf(file(new, renamed), file(renamed, new))) {
+                val plan = SmartRuleFile.plan(file, listOf(linked))
+                val replaced = plan.replaced.single()
+                assertEquals(linked.uid, replaced.uid)
+                assertEquals("Rock" to "40", replaced.name to replaced.mmId)
+                assertEquals(listOf("Pop" to "50"), plan.added.map { it.name to it.mmId })
+            }
+        }
+    }
+
+    @Test
+    fun import_keepsPlaylistsOfSkippedEntries() {
+        val linked = saved("Pop", pop, mmId = "40")
+        val unlinked = saved("Pop", pop)
+        val other = """{"name":"Pop","mmId":"50","rules":$rock}"""
+        val skipped = """{"name":"Pop","mmId":"40","unsupported":["Limit"]}"""
+        val skippedById =
+            """{"name":"Pop","mmId":"41","auxioId":"${linked.uid}","unsupported":["Limit"]}"""
+        for ((existing, entry) in
+            listOf(linked to skipped, linked to skippedById, unlinked to skipped)) {
+            for (file in listOf(file(entry, other), file(other, entry))) {
+                val plan = SmartRuleFile.plan(file, listOf(existing))
+                assertEquals(0, plan.replaced.size)
+                assertEquals(listOf("50"), plan.added.map { it.mmId })
+                assertEquals(listOf("Pop"), plan.skipped)
+            }
+        }
+    }
+
+    @Test
+    fun import_ignoresNullIds() {
+        val existing = saved("A", mmId = "null")
+        val plan =
+            SmartRuleFile.plan(
+                file(
+                    """{"name":"B","mmId":null,"auxioId":null,"rules":$pop}""",
+                    """{"name":"C","mmId":null,"rules":$pop}""",
+                ),
+                listOf(existing),
+            )
+        assertEquals(0, plan.replaced.size)
+        assertEquals(listOf(null, null), plan.added.map { it.mmId })
+    }
+
+    @Test
     fun import_skipsUnsupportedRules() {
         val plan =
             SmartRuleFile.plan(

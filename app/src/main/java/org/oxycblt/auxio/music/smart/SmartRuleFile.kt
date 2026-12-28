@@ -118,6 +118,14 @@ constructor(
         val conditions: List<SmartRule.Condition>,
     )
 
+    /** A playlist in a file. The [rules] are null if this version does not support them. */
+    private class Entry(json: JSONObject) {
+        val name: String = json.getString("name")
+        val rules = json.optJSONObject("rules")?.let(SmartRuleJson::read)
+        val auxioId = json.idOrNull("auxioId")
+        val mmId = json.idOrNull("mmId")
+    }
+
     companion object {
         const val MIME_TYPE = "application/json"
         private const val FORMAT = "auxio-smart-playlists"
@@ -158,26 +166,20 @@ constructor(
             val replaced = mutableListOf<SavedSmartPlaylist>()
             val skipped = mutableListOf<String>()
             val losses = mutableListOf<Loss>()
-            // A playlist is only replaced once, even if the file has two with its name.
-            val left = saved.toMutableList()
             val playlists = json.getJSONArray("playlists")
-            for (i in 0 until playlists.length()) {
-                val entry = playlists.getJSONObject(i)
-                val name = entry.getString("name")
-                val rules = entry.optJSONObject("rules")?.let(SmartRuleJson::read)
+            val entries = (0 until playlists.length()).map { Entry(playlists.getJSONObject(it)) }
+            val matches = match(entries, saved)
+            for (entry in entries) {
+                val name = entry.name
+                val rules = entry.rules
                 if (rules == null) {
                     skipped.add(name)
                     continue
                 }
-                val auxioId = entry.optString("auxioId").ifEmpty { null }
-                val mmId = entry.optString("mmId").ifEmpty { null }
-                val existing =
-                    left.find { it.uid.toString() == auxioId }
-                        ?: left.find { mmId != null && it.mmId == mmId }
-                        ?: left.find { it.name == name }
+                val mmId = entry.mmId
+                val existing = matches[entry]
                 val text = SmartRuleJson.write(rules).toString()
                 if (existing != null) {
-                    left.remove(existing)
                     val lost = SmartRuleJson.read(existing.rules)?.let { lostConditions(it, rules) }
                     if (!lost.isNullOrEmpty()) {
                         losses.add(Loss(existing.uid, existing.name, lost))
@@ -188,13 +190,47 @@ constructor(
                 } else {
                     val taken = (saved + added).mapTo(mutableSetOf()) { it.uid }
                     val uid =
-                        auxioId?.let(Music.UID::fromString)?.takeIf { it !in taken }
+                        entry.auxioId?.let(Music.UID::fromString)?.takeIf { it !in taken }
                             ?: SmartPlaylistRepository.newUid()
                     added.add(SavedSmartPlaylist(uid, name, text, mmId))
                 }
             }
             return Plan(added, replaced, skipped, losses)
         }
+
+        /**
+         * Find the existing playlist that each entry of a file belongs to. IDs count before names
+         * in the whole file, as a playlist can have the former name of another one. Each playlist
+         * is only used once, even if the file has two with its name.
+         */
+        private fun match(
+            entries: List<Entry>,
+            saved: List<SavedSmartPlaylist>,
+        ): Map<Entry, SavedSmartPlaylist> {
+            val left = saved.toMutableList()
+            val matches = mutableMapOf<Entry, SavedSmartPlaylist>()
+            fun matchBy(entries: List<Entry>, isMatch: (Entry, SavedSmartPlaylist) -> Boolean) {
+                for (entry in entries) {
+                    if (entry in matches) continue
+                    val found = left.find { isMatch(entry, it) } ?: continue
+                    left.remove(found)
+                    matches[entry] = found
+                }
+            }
+            matchBy(entries) { entry, playlist -> playlist.uid.toString() == entry.auxioId }
+            matchBy(entries) { entry, playlist ->
+                entry.mmId != null && playlist.mmId == entry.mmId
+            }
+            // The ones that are skipped go first, so that no other entry with the same name
+            // replaces their playlist.
+            matchBy(entries.sortedBy { it.rules != null }) { entry, playlist ->
+                playlist.name == entry.name
+            }
+            return matches
+        }
+
+        private fun JSONObject.idOrNull(key: String) =
+            if (isNull(key)) null else optString(key).ifEmpty { null }
 
         /**
          * Get the conditions of [old] that are not in [new]. Only looks at the conditions and not
