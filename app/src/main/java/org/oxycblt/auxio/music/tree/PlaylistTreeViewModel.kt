@@ -19,7 +19,6 @@
 package org.oxycblt.auxio.music.tree
 
 import androidx.lifecycle.ViewModel
-import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
 import kotlinx.coroutines.Dispatchers
@@ -30,6 +29,7 @@ import kotlinx.coroutines.withContext
 import org.oxycblt.auxio.detail.persist.PlaylistSortRepository
 import org.oxycblt.auxio.list.ListSettings
 import org.oxycblt.auxio.music.MusicRepository
+import org.oxycblt.auxio.util.AppScope
 import org.oxycblt.auxio.util.Event
 import org.oxycblt.auxio.util.MutableEvent
 import org.oxycblt.musikr.Music
@@ -106,7 +106,7 @@ constructor(
             return
         }
         L.d("Making $playlist a library playlist")
-        viewModelScope.launch(Dispatchers.IO) {
+        AppScope.launch {
             val songs = playlist.songs
             if (songs.isNotEmpty()) {
                 playlistFolderImporter.create(songsName, songs, playlist) ?: return@launch
@@ -131,7 +131,7 @@ constructor(
         }
         L.d("Turning $playlist back into a normal playlist")
         val songs = playlistSortRepository.songs(playlist)
-        viewModelScope.launch(Dispatchers.IO) {
+        AppScope.launch {
             musicRepository.rewritePlaylist(playlist, songs)
             withContext(Dispatchers.Main) {
                 playlistTreeRepository.setLibrary(listOf(playlist), false)
@@ -248,8 +248,8 @@ constructor(
         val children =
             playlistTreeRepository.pinnedFirst(
                 listSettings.playlistSort.playlists(
-                    playlistTreeRepository.childrenOf(current).filter { it.uid !in moving }
-                )
+                    playlistTreeRepository.childrenOf(current).filter { it.uid !in moving },
+                ),
             )
         for (child in children) {
             newChoices.add(
@@ -258,7 +258,7 @@ constructor(
                     canOpen = playlistTreeRepository.childrenOf(child).any { it.uid !in moving },
                     isActive =
                         playlists.all { playlistTreeRepository.parentOf(it)?.uid == child.uid },
-                )
+                ),
             )
         }
         choices.value = newChoices
