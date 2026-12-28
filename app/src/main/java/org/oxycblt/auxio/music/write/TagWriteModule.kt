@@ -33,4 +33,7 @@ interface TagWriteModule {
 
     /** Allows the set of [PendingTagSource]s to be empty. */
     @Multibinds fun sources(): Set<PendingTagSource>
+
+    /** Allows the set of [TagEditStore]s to be empty. */
+    @Multibinds fun stores(): Set<TagEditStore>
 }

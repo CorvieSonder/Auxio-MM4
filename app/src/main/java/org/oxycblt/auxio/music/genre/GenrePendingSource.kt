@@ -21,6 +21,7 @@ package org.oxycblt.auxio.music.genre
 import javax.inject.Inject
 import org.oxycblt.auxio.music.write.PendingTag
 import org.oxycblt.auxio.music.write.PendingTagSource
+import org.oxycblt.musikr.Music
 import org.oxycblt.musikr.metadata.TagEdit
 
 /** Turns genres edited in the app into a TCON frame, joined with "; ". */
@@ -37,10 +38,9 @@ class GenrePendingSource @Inject constructor(private val genreDao: GenreDao) : P
             PendingTag(row.songUid, TagEdit(text = mapOf(FRAME_ID to value)), row.changedMs)
         }
 
-    override suspend fun markWritten(written: List<PendingTag>) {
-        for (tag in written) {
-            genreDao.markWritten(tag.uid, tag.changedMs)
-        }
+    override suspend fun onFileWritten(uid: Music.UID, written: PendingTag?, fileMs: Long?) {
+        genreDao.setWrittenFileMs(uid, fileMs)
+        written?.let { genreDao.markWritten(uid, it.changedMs) }
     }
 
     private companion object {

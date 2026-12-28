@@ -19,6 +19,7 @@
 package org.oxycblt.auxio.music.write
 
 import android.content.Context
+import android.net.Uri
 import android.widget.Toast
 import dagger.Lazy
 import dagger.hilt.android.qualifiers.ApplicationContext
@@ -82,6 +83,9 @@ constructor(
     private val flushLock = Mutex()
     @Volatile private var heldBack: Music.UID? = null
 
+    /** The dates of files after they were written, as the loaded songs still have the old ones. */
+    private val writtenFileMs = mutableMapOf<Uri, Long>()
+
     init {
         tagWriteSettings.registerListener(this)
         musicRepository.addUpdateListener(this)
@@ -118,7 +122,6 @@ constructor(
             return
         }
 
-        val done = mutableSetOf<Music.UID>()
         var failed = 0
         val unsupportedFormats = sortedSetOf<String>()
         for ((uid, edit) in edits) {
@@ -134,17 +137,25 @@ constructor(
                 failed++
                 continue
             }
+            val fileMs = TagWriter.modifiedMs(context, song.uri)
+            if (fileMs != null && fileMs != song.modifiedMs && fileMs != writtenFileMs[song.uri]) {
+                // It may hold a newer value, which is only noticed when the file is read again.
+                L.w("Not writing into ${song.path}, as it changed since it was loaded")
+                continue
+            }
             when (val result = TagWriter.write(context, song.uri, edit)) {
                 TagWriter.Result.Success -> {
                     L.d("Wrote $edit into ${song.path}")
-                    done.add(uid)
+                    val newFileMs = TagWriter.modifiedMs(context, song.uri)
+                    newFileMs?.let { writtenFileMs[song.uri] = it }
+                    markWritten(uid, pendingBySource, newFileMs)
                 }
                 TagWriter.Result.Unsupported -> {
                     L.w("Cannot write tags into ${song.path}, skipping")
                     unsupportedFormats.add(
                         song.path.name.orEmpty().substringAfterLast('.', "?").uppercase(),
                     )
-                    done.add(uid)
+                    markWritten(uid, pendingBySource, fileMs)
                 }
                 is TagWriter.Result.Failed -> {
                     L.e("Unable to write tags into ${song.path}: ${result.reason}")
@@ -156,12 +167,6 @@ constructor(
             }
         }
 
-        for ((source, pending) in pendingBySource) {
-            val written = pending.filter { it.uid in done }
-            if (written.isNotEmpty()) {
-                source.markWritten(written)
-            }
-        }
         if (unsupportedFormats.isNotEmpty()) {
             withContext(Dispatchers.Main) {
                 val formats = unsupportedFormats.joinToString()
@@ -175,6 +180,17 @@ constructor(
         }
         if (failed > 0) {
             withContext(Dispatchers.Main) { context.showToast(R.string.err_write_tags) }
+        }
+    }
+
+    private suspend fun markWritten(
+        uid: Music.UID,
+        pendingBySource: List<Pair<PendingTagSource, List<PendingTag>>>,
+        fileMs: Long?,
+    ) {
+        // Every source has to know the new date, also the ones that had nothing to write.
+        for ((source, pending) in pendingBySource) {
+            source.onFileWritten(uid, pending.find { it.uid == uid }, fileMs)
         }
     }
 

@@ -29,6 +29,7 @@ import dagger.hilt.components.SingletonComponent
 import dagger.multibindings.IntoSet
 import javax.inject.Singleton
 import org.oxycblt.auxio.music.write.PendingTagSource
+import org.oxycblt.auxio.music.write.TagEditStore
 
 @Module
 @InstallIn(SingletonComponent::class)
@@ -36,6 +37,8 @@ interface MoodModule {
     @Binds fun repository(moodRepository: MoodRepositoryImpl): MoodRepository
 
     @Binds @IntoSet fun pendingTags(source: MoodPendingSource): PendingTagSource
+
+    @Binds @IntoSet fun edits(moodRepository: MoodRepositoryImpl): TagEditStore
 }
 
 @Module
@@ -45,6 +48,7 @@ class MoodRoomModule {
     @Provides
     fun database(@ApplicationContext context: Context) =
         Room.databaseBuilder(context.applicationContext, MoodDatabase::class.java, "moods.db")
+            .addMigrations(EditedMoods.MIGRATION_1_2)
             .build()
 
     @Provides fun moodDao(database: MoodDatabase) = database.moodDao()

@@ -20,6 +20,7 @@ package org.oxycblt.musikr.metadata
 
 import android.content.Context
 import android.net.Uri
+import android.provider.DocumentsContract
 import java.io.File
 import org.oxycblt.musikr.fs.saf.contentResolverSafe
 
@@ -65,6 +66,28 @@ object TagWriter {
      * @return The files that may still be cut off. Do not [write] to them.
      */
     fun recover(context: Context, skip: Uri? = null): Set<Uri> = TagRecovery.recover(context, skip)
+
+    /**
+     * Get when the document at [uri] was last changed, in milliseconds since the unix epoch.
+     *
+     * @return The date, or null if it is not known.
+     */
+    fun modifiedMs(context: Context, uri: Uri): Long? =
+        try {
+            context.contentResolverSafe
+                .query(
+                    uri,
+                    arrayOf(DocumentsContract.Document.COLUMN_LAST_MODIFIED),
+                    null,
+                    null,
+                    null,
+                )
+                ?.use { cursor ->
+                    if (cursor.moveToFirst() && !cursor.isNull(0)) cursor.getLong(0) else null
+                }
+        } catch (e: Exception) {
+            null
+        }
 
     /**
      * Write [edit] into the document at [uri].

@@ -21,6 +21,7 @@ package org.oxycblt.auxio.music.mood
 import javax.inject.Inject
 import org.oxycblt.auxio.music.write.PendingTag
 import org.oxycblt.auxio.music.write.PendingTagSource
+import org.oxycblt.musikr.Music
 import org.oxycblt.musikr.metadata.TagEdit
 
 /** Turns moods edited in the app into a TXXX MOOD frame, joined with "; ". */
@@ -36,10 +37,9 @@ class MoodPendingSource @Inject constructor(private val moodDao: MoodDao) : Pend
             PendingTag(row.songUid, edit, row.changedMs)
         }
 
-    override suspend fun markWritten(written: List<PendingTag>) {
-        for (tag in written) {
-            moodDao.markWritten(tag.uid, tag.changedMs)
-        }
+    override suspend fun onFileWritten(uid: Music.UID, written: PendingTag?, fileMs: Long?) {
+        moodDao.setWrittenFileMs(uid, fileMs)
+        written?.let { moodDao.markWritten(uid, it.changedMs) }
     }
 
     private companion object {

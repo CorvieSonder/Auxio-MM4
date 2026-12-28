@@ -23,18 +23,29 @@ import javax.inject.Inject
 import javax.inject.Singleton
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import org.oxycblt.auxio.music.write.TagEditState
+import org.oxycblt.auxio.music.write.TagEditStore
 import org.oxycblt.auxio.music.write.TagFileWriter
+import org.oxycblt.auxio.music.write.TagValue
+import org.oxycblt.auxio.music.write.TagValues
+import org.oxycblt.auxio.music.write.checkEdits
+import org.oxycblt.auxio.music.write.editOf
 import org.oxycblt.musikr.Music
 import org.oxycblt.musikr.Song
+import org.oxycblt.musikr.SongFile
+import org.oxycblt.musikr.fs.Format
 import timber.log.Timber as L
 
 /**
  * Manages song [Rating]s. A rating comes from the audio file's tags, unless one was given in the
  * app, which then takes priority. Ratings given in the app are kept in memory so that they can be
- * read synchronously, and are persisted in the background. Audio files are never changed.
+ * read synchronously, and are persisted in the background.
  */
 interface RatingRepository {
     /** Whether ratings should be shown in song lists. */
@@ -124,8 +135,11 @@ constructor(
     private val ratingDao: RatingDao,
     private val ratingSettings: RatingSettings,
     private val tagFileWriter: Lazy<TagFileWriter>,
-) : RatingRepository, RatingSettings.Listener {
-    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+) : RatingRepository, RatingSettings.Listener, TagEditStore {
+    // One change at a time, so that they reach the database in the order they were made.
+    @OptIn(ExperimentalCoroutinesApi::class)
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO.limitedParallelism(1))
+    private val mutex = Mutex()
     private val listeners = mutableListOf<RatingRepository.Listener>()
     @Volatile private var appRatings = mapOf<Music.UID, Int>()
     @Volatile private var sourceKeys = sourceKeys()
@@ -157,8 +171,9 @@ constructor(
         return if (appRating != null) Rating.fromHalfStars(appRating) else fileRatingOf(song)
     }
 
-    override fun fileRatingOf(song: Song): Rating? {
-        val extras = song.extras
+    override fun fileRatingOf(song: Song) = ratingIn(song.extras)
+
+    private fun ratingIn(extras: Map<String, List<String>>): Rating? {
         if (extras.isEmpty()) {
             return null
         }
@@ -200,19 +215,9 @@ constructor(
     }
 
     override fun rate(song: Song, rating: Rating?) {
-        val halfStars = rating?.halfStars ?: 0
-        L.d("Rating ${song.uid} with $halfStars half stars")
-        appRatings = appRatings + (song.uid to halfStars)
-        scope.launch {
-            try {
-                ratingDao.insertRating(
-                    RatedSong(song.uid, halfStars, System.currentTimeMillis(), fileWritten = false)
-                )
-                tagFileWriter.get().flush()
-            } catch (e: Exception) {
-                L.e("Unable to save rating: $e")
-            }
-        }
+        L.d("Rating ${song.uid} with ${rating?.halfStars ?: 0} half stars")
+        appRatings = appRatings + (song.uid to (rating?.halfStars ?: 0))
+        scope.launch { save(song, RatedSong.valueOf(rating)) }
         dispatchChange()
     }
 
@@ -222,18 +227,103 @@ constructor(
         }
         L.d("Resetting rating of ${song.uid}")
         appRatings = appRatings - song.uid
-        scope.launch {
-            try {
-                ratingDao.deleteRating(song.uid)
-            } catch (e: Exception) {
-                L.e("Unable to delete rating: $e")
-            }
-        }
+        scope.launch { save(song, null) }
         dispatchChange()
     }
 
+    /**
+     * Save the change of a rating.
+     *
+     * @param change The new rating, or null to go back to the one in the file.
+     */
+    private suspend fun save(song: Song, change: TagValue?) {
+        val shown = appRatings[song.uid]
+        val state: TagEditState?
+        try {
+            state = mutex.withLock {
+                editOf(
+                        uid = song.uid,
+                        existing = ratingDao.getRating(song.uid)?.toState(),
+                        change = change,
+                        file = RatedSong.valueOf(fileRatingOf(song)),
+                        writable = song.format == Format.MPEG3,
+                        nowMs = System.currentTimeMillis(),
+                    )
+                    .also {
+                        if (it != null) {
+                            ratingDao.insertRating(RatedSong.from(it))
+                        } else {
+                            ratingDao.deleteRating(song.uid)
+                        }
+                    }
+            }
+        } catch (e: Exception) {
+            L.e("Unable to save rating: $e")
+            return
+        }
+        val saved = state?.let { RatedSong.from(it).halfStars }
+        withContext(Dispatchers.Main) {
+            // Unless it was rated again since, show what was saved. That differs after going back
+            // to the rating of a file that the app has already changed.
+            if (saved != shown && appRatings[song.uid] == shown) {
+                appRatings =
+                    if (saved != null) appRatings + (song.uid to saved) else appRatings - song.uid
+                dispatchChange()
+            }
+        }
+        if (state != null) {
+            tagFileWriter.get().flush()
+        }
+    }
+
+    override suspend fun checkFiles(
+        files: Map<Music.UID, List<SongFile>>,
+        loadStartMs: Long,
+    ): TagEditStore.Result {
+        val check = mutex.withLock {
+            val check =
+                checkEdits(ratingDao.getRatings().map { it.toState() }, files, loadStartMs) {
+                    RatedSong.valueOf(ratingIn(it.extras))
+                }
+            for (state in check.changed) {
+                ratingDao.setChecked(
+                    state.uid,
+                    state.changedMs,
+                    state.written,
+                    TagValues.encode(state.before),
+                )
+            }
+            check.removed.forEach { ratingDao.deleteRating(it.uid) }
+            check
+        }
+        if (check.removed.isNotEmpty()) {
+            L.d("Removed ${check.removed.size} ratings, ${check.fileWins} for newer files")
+            withContext(Dispatchers.Main) {
+                val removed = check.removed.associate { it.uid to RatedSong.from(it).halfStars }
+                // Keep anything that was rated again in the meantime.
+                appRatings = appRatings.filter { (uid, halfStars) -> removed[uid] != halfStars }
+                dispatchChange()
+            }
+        }
+        return TagEditStore.Result(
+            fileWins = check.fileWins > 0,
+            unwritten = check.changed.any { !it.written },
+        )
+    }
+
     override fun onRatingSettingsChanged() {
-        sourceKeys = sourceKeys()
+        val newSourceKeys = sourceKeys()
+        if (newSourceKeys != sourceKeys) {
+            sourceKeys = newSourceKeys
+            // The same files may have other ratings now, which must not look like a change.
+            scope.launch {
+                try {
+                    mutex.withLock { ratingDao.forgetFileValues() }
+                } catch (e: Exception) {
+                    L.e("Unable to forget the ratings in files: $e")
+                }
+            }
+        }
         showInLists = ratingSettings.showInLists
         dispatchChange()
     }

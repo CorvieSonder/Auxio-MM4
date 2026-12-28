@@ -27,10 +27,15 @@ interface PendingTagSource {
     suspend fun pending(): List<PendingTag>
 
     /**
-     * Mark these edits as written. An edit that changed again since [pending] stays pending, which
-     * the source can tell from [PendingTag.changedMs].
+     * Called after the app wrote into the file of a song, or found that it cannot.
+     *
+     * @param uid The song.
+     * @param written This source's edit that is in the file now, or null if it had none. If the
+     *   edit changed again since [pending], it stays pending, which the source can tell from
+     *   [PendingTag.changedMs].
+     * @param fileMs The date of the file after that, or null if it is not known.
      */
-    suspend fun markWritten(written: List<PendingTag>)
+    suspend fun onFileWritten(uid: Music.UID, written: PendingTag?, fileMs: Long?)
 }
 
 /**

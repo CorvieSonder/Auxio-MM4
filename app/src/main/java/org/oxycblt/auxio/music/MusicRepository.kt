@@ -19,6 +19,7 @@
 package org.oxycblt.auxio.music
 
 import android.content.Context
+import dagger.Lazy
 import dagger.hilt.android.qualifiers.ApplicationContext
 import java.util.UUID
 import javax.inject.Inject
@@ -36,7 +37,10 @@ import org.oxycblt.auxio.music.genre.GenreRepository
 import org.oxycblt.auxio.music.locations.LocationMode
 import org.oxycblt.auxio.music.mood.MoodRepository
 import org.oxycblt.auxio.music.shim.WriteOnlyMutableCache
+import org.oxycblt.auxio.music.tags.moodsIn
 import org.oxycblt.auxio.music.tags.moodsOf
+import org.oxycblt.auxio.music.write.TagEditStore
+import org.oxycblt.auxio.music.write.TagFileWriter
 import org.oxycblt.musikr.Config
 import org.oxycblt.musikr.IndexingProgress
 import org.oxycblt.musikr.Interpretation
@@ -48,6 +52,7 @@ import org.oxycblt.musikr.Playlist
 import org.oxycblt.musikr.Song
 import org.oxycblt.musikr.Storage
 import org.oxycblt.musikr.cache.MutableCache
+import org.oxycblt.musikr.fs.Format
 import org.oxycblt.musikr.fs.mediastore.MediaStore
 import org.oxycblt.musikr.fs.saf.SAF
 import org.oxycblt.musikr.playlist.db.StoredPlaylists
@@ -277,6 +282,8 @@ constructor(
     private val musicSettings: MusicSettings,
     private val moodRepository: MoodRepository,
     private val genreRepository: GenreRepository,
+    private val tagEditStores: Set<@JvmSuppressWildcards TagEditStore>,
+    private val tagFileWriter: Lazy<TagFileWriter>,
 ) : MusicRepository {
     private val updateListeners = mutableListOf<MusicRepository.UpdateListener>()
     private val indexingListeners = mutableListOf<MusicRepository.IndexingListener>()
@@ -423,9 +430,10 @@ constructor(
         val separators = Separators.from(musicSettings.separators)
         val rows =
             changes.entries.associate { (song, moods) ->
-                // Moods that match the file again need no edit.
-                val fileMoods = moodsOf(library.fileExtrasOf(song), separators)
-                song.uid to moods?.takeUnless { it == fileMoods }
+                val extras = library.fileExtrasOf(song)
+                // Moods that match the file as it is shown count as the ones in it.
+                val file = moodsOf(extras, separators).takeIf { it == moods } ?: moodsIn(extras)
+                song.uid to MoodRepository.Change(moods, file, song.format == Format.MPEG3)
             }
         L.d("Editing moods of ${rows.size} songs")
         val overrides = moodRepository.save(rows)
@@ -433,10 +441,14 @@ constructor(
     }
 
     override suspend fun editGenres(changes: Map<Song, List<String>?>) = editTags { library ->
+        val files = library.files()
         val rows =
             changes.entries.associate { (song, genres) ->
-                // Genres that match the file again need no edit.
-                song.uid to genres?.takeUnless { it == library.fileGenresOf(song) }
+                // Genres that match the file as it is shown count as the ones in it.
+                val file =
+                    library.fileGenresOf(song).takeIf { it == genres }
+                        ?: files[song.uid]?.first()?.genres.orEmpty()
+                song.uid to GenreRepository.Change(genres, file, song.format == Format.MPEG3)
             }
         L.d("Editing genres of ${rows.size} songs")
         val overrides = genreRepository.save(rows)
@@ -486,6 +498,7 @@ constructor(
 
     private suspend fun indexImpl(withCache: Boolean) {
         L.d("Index requested, initializing")
+        val loadStartMs = System.currentTimeMillis()
         val (oldPlaylistEdits, oldTagEdits) = libraryMutex.withLock { playlistEdits to tagEdits }
         // Obtain configuration information
         val separators = Separators.from(musicSettings.separators)
@@ -540,8 +553,11 @@ constructor(
                 } else {
                     result.library
                 }
-            if (tagEdits != oldTagEdits) {
-                L.d("Tags were edited while loading, applying the edits again")
+            // Only now, as the library from the cache does not show what the files hold.
+            val files = library.files()
+            val checks = tagEditStores.map { it.checkFiles(files, loadStartMs) }
+            if (tagEdits != oldTagEdits || checks.any { it.fileWins }) {
+                L.d("Edits of tags changed while loading, applying them again")
                 library =
                     library.withTagOverrides(
                         moodRepository.overrides(),
@@ -549,6 +565,9 @@ constructor(
                     )
             }
             emitLibrary(library)
+            if (checks.any { it.unwritten }) {
+                tagFileWriter.get().flush()
+            }
         }
         // Clean up old data that is now impossible for the app to be using.
         L.d("Cleanup")

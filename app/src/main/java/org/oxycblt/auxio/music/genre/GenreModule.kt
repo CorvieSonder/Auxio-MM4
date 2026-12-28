@@ -29,6 +29,7 @@ import dagger.hilt.components.SingletonComponent
 import dagger.multibindings.IntoSet
 import javax.inject.Singleton
 import org.oxycblt.auxio.music.write.PendingTagSource
+import org.oxycblt.auxio.music.write.TagEditStore
 
 @Module
 @InstallIn(SingletonComponent::class)
@@ -36,6 +37,8 @@ interface GenreModule {
     @Binds fun repository(genreRepository: GenreRepositoryImpl): GenreRepository
 
     @Binds @IntoSet fun pendingTags(source: GenrePendingSource): PendingTagSource
+
+    @Binds @IntoSet fun edits(genreRepository: GenreRepositoryImpl): TagEditStore
 }
 
 @Module
@@ -45,6 +48,7 @@ class GenreRoomModule {
     @Provides
     fun database(@ApplicationContext context: Context) =
         Room.databaseBuilder(context.applicationContext, GenreDatabase::class.java, "genres.db")
+            .addMigrations(EditedGenres.MIGRATION_1_2)
             .build()
 
     @Provides fun genreDao(database: GenreDatabase) = database.genreDao()

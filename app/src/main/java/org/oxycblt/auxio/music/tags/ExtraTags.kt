@@ -65,7 +65,10 @@ private fun Song.rawExtras(keys: List<String>): List<String> {
  * @param separators The [Separators] to split multi-value tags with.
  */
 fun moodsOf(extras: Map<String, List<String>>, separators: Separators) =
-    separators.splitExtras(MOOD_KEYS.flatMap { extras[it].orEmpty() })
+    separators.splitExtras(moodsIn(extras))
+
+/** The mood tags of a file as they are, before splitting them like [moodsOf]. */
+fun moodsIn(extras: Map<String, List<String>>) = MOOD_KEYS.flatMap { extras[it].orEmpty() }
 
 private fun Separators.splitExtras(values: List<String>): List<String> {
     if (values.isEmpty()) {

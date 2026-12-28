@@ -29,6 +29,7 @@ import dagger.hilt.components.SingletonComponent
 import dagger.multibindings.IntoSet
 import javax.inject.Singleton
 import org.oxycblt.auxio.music.write.PendingTagSource
+import org.oxycblt.auxio.music.write.TagEditStore
 
 @Module
 @InstallIn(SingletonComponent::class)
@@ -38,6 +39,8 @@ interface RatingModule {
     @Binds fun settings(ratingSettings: RatingSettingsImpl): RatingSettings
 
     @Binds @IntoSet fun pendingTags(source: RatingPendingSource): PendingTagSource
+
+    @Binds @IntoSet fun edits(ratingRepository: RatingRepositoryImpl): TagEditStore
 }
 
 @Module
@@ -51,7 +54,7 @@ class RatingRoomModule {
                 RatingDatabase::class.java,
                 "ratings.db",
             )
-            .addMigrations(RatedSong.MIGRATION_1_2)
+            .addMigrations(RatedSong.MIGRATION_1_2, RatedSong.MIGRATION_2_3)
             .build()
 
     @Provides fun ratingDao(database: RatingDatabase) = database.ratingDao()

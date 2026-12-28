@@ -30,13 +30,16 @@ import androidx.room.RoomDatabase
 import androidx.room.TypeConverters
 import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
+import org.oxycblt.auxio.music.write.TagEditState
+import org.oxycblt.auxio.music.write.TagValue
+import org.oxycblt.auxio.music.write.TagValues
 import org.oxycblt.musikr.Music
 
 /**
  * Stores the ratings given to songs in the app. These take priority over the ratings in the audio
  * files, and are written into them when that is turned on.
  */
-@Database(entities = [RatedSong::class], version = 2, exportSchema = false)
+@Database(entities = [RatedSong::class], version = 3, exportSchema = false)
 @TypeConverters(Music.UID.TypeConverters::class)
 abstract class RatingDatabase : RoomDatabase() {
     /**
@@ -77,9 +80,32 @@ interface RatingDao {
 
     /** Mark a rating as written, unless it changed after [changedMs]. */
     @Query(
-        "UPDATE RatedSong SET fileWritten = 1 WHERE songUid = :songUid AND changedMs = :changedMs"
+        "UPDATE RatedSong SET fileWritten = 1 WHERE songUid = :songUid AND changedMs = :changedMs",
     )
     suspend fun markWritten(songUid: Music.UID, changedMs: Long)
+
+    /** Get the [RatedSong] of a song, or null if it was not rated in the app. */
+    @Query("SELECT * FROM RatedSong WHERE songUid = :songUid")
+    suspend fun getRating(songUid: Music.UID): RatedSong?
+
+    /** Remember the date of a song's file after the app wrote to it. */
+    @Query("UPDATE RatedSong SET writtenFileMs = :fileMs WHERE songUid = :songUid")
+    suspend fun setWrittenFileMs(songUid: Music.UID, fileMs: Long?)
+
+    /** Store what [org.oxycblt.auxio.music.write.checkEdits] found, unless the rating changed. */
+    @Query(
+        "UPDATE RatedSong SET fileWritten = :fileWritten, fileValues = :fileValues " +
+            "WHERE songUid = :songUid AND changedMs = :changedMs",
+    )
+    suspend fun setChecked(
+        songUid: Music.UID,
+        changedMs: Long,
+        fileWritten: Boolean,
+        fileValues: String?,
+    )
+
+    /** Forget the ratings in the files, for when they have to be read in another way. */
+    @Query("UPDATE RatedSong SET fileValues = NULL") suspend fun forgetFileValues()
 }
 
 /**
@@ -89,6 +115,8 @@ interface RatingDao {
  * @param halfStars The amount of half stars, or 0 if the song was explicitly left unrated.
  * @param changedMs When the rating was given, in milliseconds since the unix epoch.
  * @param fileWritten Whether this rating has been written into the audio file.
+ * @param fileValues The rating in the file before this one, see [TagEditState.before].
+ * @param writtenFileMs See [TagEditState.writtenFileMs].
  */
 @Entity
 data class RatedSong(
@@ -96,14 +124,48 @@ data class RatedSong(
     val halfStars: Int,
     val changedMs: Long,
     @ColumnInfo(defaultValue = "1") val fileWritten: Boolean = true,
+    val fileValues: String? = null,
+    val writtenFileMs: Long? = null,
 ) {
+    fun toState() =
+        TagEditState(
+            uid = songUid,
+            value = valueOf(Rating.fromHalfStars(halfStars)),
+            before = TagValues.decode(fileValues),
+            written = fileWritten,
+            writtenFileMs = writtenFileMs,
+            changedMs = changedMs,
+        )
+
     companion object {
+        /** Get the comparable form of a [Rating], or of having none. */
+        fun valueOf(rating: Rating?): TagValue = setOf((rating?.halfStars ?: 0).toString())
+
+        fun from(state: TagEditState) =
+            RatedSong(
+                songUid = state.uid,
+                halfStars = state.value.first().toInt(),
+                changedMs = state.changedMs,
+                fileWritten = state.written,
+                fileValues = TagValues.encode(state.before),
+                writtenFileMs = state.writtenFileMs,
+            )
+
+        /** The old ratings in the files are not known for ratings given before this. */
+        val MIGRATION_2_3 =
+            object : Migration(2, 3) {
+                override fun migrate(db: SupportSQLiteDatabase) {
+                    db.execSQL("ALTER TABLE RatedSong ADD COLUMN fileValues TEXT")
+                    db.execSQL("ALTER TABLE RatedSong ADD COLUMN writtenFileMs INTEGER")
+                }
+            }
+
         /** Ratings given before file writing existed count as written, so no bulk write happens. */
         val MIGRATION_1_2 =
             object : Migration(1, 2) {
                 override fun migrate(db: SupportSQLiteDatabase) {
                     db.execSQL(
-                        "ALTER TABLE RatedSong ADD COLUMN fileWritten INTEGER NOT NULL DEFAULT 1"
+                        "ALTER TABLE RatedSong ADD COLUMN fileWritten INTEGER NOT NULL DEFAULT 1",
                     )
                 }
             }

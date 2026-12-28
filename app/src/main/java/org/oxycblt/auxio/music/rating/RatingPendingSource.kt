@@ -22,6 +22,7 @@ import javax.inject.Inject
 import org.oxycblt.auxio.music.MusicRepository
 import org.oxycblt.auxio.music.write.PendingTag
 import org.oxycblt.auxio.music.write.PendingTagSource
+import org.oxycblt.musikr.Music
 import org.oxycblt.musikr.metadata.TagEdit
 
 /**
@@ -50,10 +51,9 @@ constructor(
         }
     }
 
-    override suspend fun markWritten(written: List<PendingTag>) {
-        for (tag in written) {
-            ratingDao.markWritten(tag.uid, tag.changedMs)
-        }
+    override suspend fun onFileWritten(uid: Music.UID, written: PendingTag?, fileMs: Long?) {
+        ratingDao.setWrittenFileMs(uid, fileMs)
+        written?.let { ratingDao.markWritten(uid, it.changedMs) }
     }
 
     private companion object {
