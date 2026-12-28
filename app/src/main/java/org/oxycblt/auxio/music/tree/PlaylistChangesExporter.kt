@@ -136,9 +136,15 @@ constructor(
                 // is sent again.
                 val base = link?.let(PlaylistState::of) ?: state
                 val changeId =
-                    lastSent
-                        ?.takeIf { PlaylistState.of(it) == state && it.library == library }
-                        ?.changeId ?: UUID.randomUUID().toString()
+                    changeIdAfter(
+                        lastSent?.changeId,
+                        repeated =
+                            lastSent != null &&
+                                PlaylistState.of(lastSent) == state &&
+                                lastSent.library == library,
+                    ) {
+                        UUID.randomUUID().toString()
+                    }
                 val stem = PlaylistFolderExporter.fileNameOf(state.name)
                 var name = stem
                 var n = 2

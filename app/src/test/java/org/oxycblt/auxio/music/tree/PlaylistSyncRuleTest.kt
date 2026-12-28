@@ -118,6 +118,15 @@ class PlaylistSyncRuleTest {
     }
 
     @Test
+    fun changeIds() {
+        val first = changeIdAfter(null, false) { "s" }
+        assertEquals("s.1", first)
+        assertEquals("s.1", changeIdAfter(first, true) { "t" })
+        assertEquals("s.2", changeIdAfter(first, false) { "t" })
+        assertEquals("t.1", changeIdAfter(null, false) { "t" })
+    }
+
+    @Test
     fun pathsOfMissingSongs() {
         val entries =
             listOf(

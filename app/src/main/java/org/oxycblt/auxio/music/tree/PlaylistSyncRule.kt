@@ -87,6 +87,23 @@ fun exportChoiceOf(
 }
 
 /**
+ * The ID for a change that is sent to MediaMonkey, as in "<series>.<number>".
+ *
+ * A new series starts once a sync confirmed the last change. So for a change of the same series as
+ * the one it applied last, MediaMonkey knows that the base in the file is older than that one.
+ *
+ * @param last The ID of the change that was last sent, or null if a sync confirmed it since.
+ * @param repeated Whether the same change is sent again. It then keeps its ID.
+ * @param newSeries Creates the name of a new series.
+ */
+fun changeIdAfter(last: String?, repeated: Boolean, newSeries: () -> String): String {
+    if (last == null) return "${newSeries()}.1"
+    if (repeated) return last
+    val number = last.substringAfterLast('.').toIntOrNull() ?: 0
+    return "${last.substringBeforeLast('.')}.${number + 1}"
+}
+
+/**
  * An entry of an incoming playlist.
  *
  * @param path The path of its song here, or null if there is none.

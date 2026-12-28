@@ -33,8 +33,8 @@ import org.oxycblt.musikr.Song
  * extra "#" lines at the end of the file. Other M3U readers skip them.
  *
  * @param base The song paths at the last sync, only in files of an "Export changes" folder.
- * @param changeId Identifies the change in a file of an "Export changes" folder. It stays the same
- *   when the same change is sent again.
+ * @param changeId Identifies the change in a file of an "Export changes" folder, see
+ *   [changeIdAfter].
  * @param appliedId The [changeId] that MediaMonkey last applied to the playlist, in its exports.
  * @param library Whether the playlist is a library playlist. Its file then lists no songs, as its
  *   songs come from its children on both sides.
