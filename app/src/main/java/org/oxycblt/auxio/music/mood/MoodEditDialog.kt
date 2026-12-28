@@ -32,6 +32,7 @@ import org.oxycblt.auxio.R
 import org.oxycblt.auxio.databinding.DialogMoodEditBinding
 import org.oxycblt.auxio.music.MusicRepository
 import org.oxycblt.auxio.music.MusicViewModel
+import org.oxycblt.auxio.music.write.NameChange
 import org.oxycblt.auxio.music.write.TagWriteSettings
 import org.oxycblt.auxio.ui.ViewBindingMaterialDialogFragment
 import org.oxycblt.musikr.Music
@@ -70,7 +71,7 @@ class MoodEditDialog : ViewBindingMaterialDialogFragment<DialogMoodEditBinding>(
             .setPositiveButton(R.string.lbl_ok) { _, _ -> apply() }
         if (songs.any { moodRepository.isEdited(it) }) {
             builder.setNeutralButton(R.string.lbl_moods_reset) { _, _ ->
-                musicModel.editMoods(songs.associateWith { null })
+                musicModel.editMoods(songs, null)
             }
         }
     }
@@ -180,24 +181,12 @@ class MoodEditDialog : ViewBindingMaterialDialogFragment<DialogMoodEditBinding>(
     }
 
     private fun apply() {
+        // Text that was typed but not added yet counts too.
+        addTyped()
         val add = moods.filter { it.state == State.ALL && it.state != it.initial }
         val remove = moods.filter { it.state == State.NONE && it.state != it.initial }
-        if (add.isEmpty() && remove.isEmpty()) return
-        val removeKeys = remove.mapTo(mutableSetOf()) { it.name.lowercase() }
-        val changes = mutableMapOf<Song, List<String>?>()
-        for (song in songs) {
-            val current = song.moods.map { it.name.raw }
-            val result = current.filterTo(mutableListOf()) { it.lowercase() !in removeKeys }
-            for (choice in add) {
-                if (result.none { it.equals(choice.name, ignoreCase = true) }) {
-                    result.add(choice.name)
-                }
-            }
-            if (result != current) {
-                changes[song] = result
-            }
-        }
-        musicModel.editMoods(changes)
+        val change = NameChange(add.map { it.name }, remove.mapTo(mutableSetOf()) { it.name })
+        musicModel.editMoods(songs, change)
     }
 
     private enum class State {

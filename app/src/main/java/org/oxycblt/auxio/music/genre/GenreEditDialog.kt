@@ -34,6 +34,7 @@ import org.oxycblt.auxio.R
 import org.oxycblt.auxio.databinding.DialogGenreEditBinding
 import org.oxycblt.auxio.music.MusicRepository
 import org.oxycblt.auxio.music.MusicViewModel
+import org.oxycblt.auxio.music.write.NameChange
 import org.oxycblt.auxio.music.write.TagWriteSettings
 import org.oxycblt.auxio.ui.ViewBindingMaterialDialogFragment
 import org.oxycblt.musikr.Music
@@ -55,6 +56,9 @@ class GenreEditDialog : ViewBindingMaterialDialogFragment<DialogGenreEditBinding
     /** The chosen state of each genre shown, in the order shown. */
     private val genres = mutableListOf<GenreChoice>()
 
+    /** The typed text when a genre was last tapped, which means that it was only used to find it. */
+    private var searched: String? = null
+
     private val songs: List<Song> by lazy {
         val library = musicRepository.library
         requireArguments().getStringArray(ARG_SONG_UIDS).orEmpty().mapNotNull { uid ->
@@ -75,7 +79,7 @@ class GenreEditDialog : ViewBindingMaterialDialogFragment<DialogGenreEditBinding
             .setPositiveButton(R.string.lbl_ok) { _, _ -> apply() }
         if (songs.any { genreRepository.isEdited(it) }) {
             builder.setNeutralButton(R.string.lbl_moods_reset) { _, _ ->
-                musicModel.editGenres(songs.associateWith { null })
+                musicModel.editGenres(songs, null)
             }
         }
     }
@@ -133,12 +137,14 @@ class GenreEditDialog : ViewBindingMaterialDialogFragment<DialogGenreEditBinding
 
     override fun onSaveInstanceState(outState: Bundle) {
         super.onSaveInstanceState(outState)
+        outState.putString(KEY_SEARCHED, searched)
         outState.putStringArray(KEY_NEW, genres.filter { it.isNew }.map { it.name }.toTypedArray())
         outState.putStringArray(KEY_NAMES, genres.map { it.name }.toTypedArray())
         outState.putIntArray(KEY_STATES, genres.map { it.state.ordinal }.toIntArray())
     }
 
     private fun restore(state: Bundle) {
+        searched = state.getString(KEY_SEARCHED)
         for (name in state.getStringArray(KEY_NEW).orEmpty()) {
             genres.add(GenreChoice(name, 0, State.NONE, State.ALL, isNew = true))
         }
@@ -151,7 +157,7 @@ class GenreEditDialog : ViewBindingMaterialDialogFragment<DialogGenreEditBinding
 
     private fun addTyped() {
         val binding = requireBinding()
-        val name = binding.genreNew.text?.toString()?.trim()?.replace("\n", " ").orEmpty()
+        val name = typed()
         if (name.isEmpty()) return
         binding.genreNew.text = null
         // Reuse the existing spelling of a genre that only differs in letter case.
@@ -171,6 +177,9 @@ class GenreEditDialog : ViewBindingMaterialDialogFragment<DialogGenreEditBinding
         // At the start, as the end can be far out of view.
         addChip(choice, 0)
     }
+
+    private fun typed() =
+        requireBinding().genreNew.text?.toString()?.trim()?.replace("\n", " ").orEmpty()
 
     /** Only show the genres that contain the typed text. */
     private fun narrow(typed: String) {
@@ -192,6 +201,7 @@ class GenreEditDialog : ViewBindingMaterialDialogFragment<DialogGenreEditBinding
         bindChip(chip, choice)
         chip.setOnClickListener {
             choice.state = choice.next()
+            searched = typed()
             bindChip(chip, choice)
         }
         binding.genreChips.addView(chip, index)
@@ -206,24 +216,14 @@ class GenreEditDialog : ViewBindingMaterialDialogFragment<DialogGenreEditBinding
     }
 
     private fun apply() {
+        // Text that was typed but not added yet counts too, unless it was only used to find a genre.
+        if (typed() != searched) {
+            addTyped()
+        }
         val add = genres.filter { it.state == State.ALL && it.state != it.initial }
         val remove = genres.filter { it.state == State.NONE && it.state != it.initial }
-        if (add.isEmpty() && remove.isEmpty()) return
-        val removeKeys = remove.mapTo(mutableSetOf()) { it.name.lowercase() }
-        val changes = mutableMapOf<Song, List<String>?>()
-        for (song in songs) {
-            val current = song.genreNames()
-            val result = current.filterTo(mutableListOf()) { it.lowercase() !in removeKeys }
-            for (choice in add) {
-                if (result.none { it.equals(choice.name, ignoreCase = true) }) {
-                    result.add(choice.name)
-                }
-            }
-            if (result != current) {
-                changes[song] = result
-            }
-        }
-        musicModel.editGenres(changes)
+        val change = NameChange(add.map { it.name }, remove.mapTo(mutableSetOf()) { it.name })
+        musicModel.editGenres(songs, change)
     }
 
     private fun Song.genreNames() = genres.mapNotNull { (it.name as? Name.Known)?.raw }
@@ -259,6 +259,7 @@ class GenreEditDialog : ViewBindingMaterialDialogFragment<DialogGenreEditBinding
     companion object {
         const val TAG = "GenreEditDialog"
         private const val ARG_SONG_UIDS = "song_uids"
+        private const val KEY_SEARCHED = "searched"
         private const val KEY_NEW = "new_genres"
         private const val KEY_NAMES = "genre_names"
         private const val KEY_STATES = "genre_states"

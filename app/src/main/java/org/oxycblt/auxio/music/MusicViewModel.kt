@@ -31,6 +31,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
 import org.oxycblt.auxio.R
 import org.oxycblt.auxio.list.ListSettings
+import org.oxycblt.auxio.music.write.NameChange
 import org.oxycblt.auxio.util.Event
 import org.oxycblt.auxio.util.MutableEvent
 import org.oxycblt.musikr.Album
@@ -130,23 +131,25 @@ constructor(
     /**
      * Change the moods of [Song]s.
      *
-     * @param changes The new moods of each [Song]. Null resets a song to the moods in its file.
+     * @param songs The [Song]s to change.
+     * @param change The moods to add and remove. Null resets the songs to the moods in their files.
      */
-    fun editMoods(changes: Map<Song, List<String>?>) {
-        if (changes.isEmpty()) return
-        L.d("Editing moods of ${changes.size} songs")
-        viewModelScope.launch(Dispatchers.IO) { musicRepository.editMoods(changes) }
+    fun editMoods(songs: List<Song>, change: NameChange?) {
+        if (songs.isEmpty() || change?.isEmpty == true) return
+        L.d("Editing moods of ${songs.size} songs")
+        viewModelScope.launch(Dispatchers.IO) { musicRepository.editMoods(songs, change) }
     }
 
     /**
      * Change the genres of [Song]s.
      *
-     * @param changes The new genres of each [Song]. Null resets a song to the genres in its file.
+     * @param songs The [Song]s to change.
+     * @param change The genres to add and remove. Null resets the songs to the genres in their files.
      */
-    fun editGenres(changes: Map<Song, List<String>?>) {
-        if (changes.isEmpty()) return
-        L.d("Editing genres of ${changes.size} songs")
-        viewModelScope.launch(Dispatchers.IO) { musicRepository.editGenres(changes) }
+    fun editGenres(songs: List<Song>, change: NameChange?) {
+        if (songs.isEmpty() || change?.isEmpty == true) return
+        L.d("Editing genres of ${songs.size} songs")
+        viewModelScope.launch(Dispatchers.IO) { musicRepository.editGenres(songs, change) }
     }
 
     fun createPlaylist(

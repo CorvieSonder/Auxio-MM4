@@ -40,6 +40,7 @@ import org.oxycblt.auxio.music.retag.SongMover
 import org.oxycblt.auxio.music.shim.WriteOnlyMutableCache
 import org.oxycblt.auxio.music.tags.moodsIn
 import org.oxycblt.auxio.music.tags.moodsOf
+import org.oxycblt.auxio.music.write.NameChange
 import org.oxycblt.auxio.music.write.TagEditStore
 import org.oxycblt.auxio.music.write.TagFileWriter
 import org.oxycblt.musikr.Config
@@ -57,6 +58,7 @@ import org.oxycblt.musikr.fs.Format
 import org.oxycblt.musikr.fs.mediastore.MediaStore
 import org.oxycblt.musikr.fs.saf.SAF
 import org.oxycblt.musikr.playlist.db.StoredPlaylists
+import org.oxycblt.musikr.tag.Name
 import org.oxycblt.musikr.tag.interpret.Naming
 import org.oxycblt.musikr.tag.interpret.Separators
 import timber.log.Timber as L
@@ -155,17 +157,19 @@ interface MusicRepository {
      * Change the moods of [Song]s. The library is rebuilt with the new moods, without reading any
      * files.
      *
-     * @param changes The new moods of each [Song]. Null resets a song to the moods in its file.
+     * @param songs The [Song]s to change.
+     * @param change The moods to add and remove. Null resets the songs to the moods in their files.
      */
-    suspend fun editMoods(changes: Map<Song, List<String>?>)
+    suspend fun editMoods(songs: List<Song>, change: NameChange?)
 
     /**
      * Change the genres of [Song]s. The library is rebuilt with the new genres, without reading any
      * files.
      *
-     * @param changes The new genres of each [Song]. Null resets a song to the genres in its file.
+     * @param songs The [Song]s to change.
+     * @param change The genres to add and remove. Null resets the songs to the genres in their files.
      */
-    suspend fun editGenres(changes: Map<Song, List<String>?>)
+    suspend fun editGenres(songs: List<Song>, change: NameChange?)
 
     /**
      * The moods in the file of a [Song], ignoring any edits.
@@ -415,20 +419,43 @@ constructor(
     /**
      * Change the moods or genres in the current library.
      *
-     * @param edit Save the change and return the new library.
+     * @param edit Save the change and return the new library, or null if there is nothing to
+     *   change.
      */
-    private suspend fun editTags(edit: suspend (MutableLibrary) -> MutableLibrary) {
+    private suspend fun editTags(edit: suspend (MutableLibrary) -> MutableLibrary?) {
         // The caller may go away while this waits, but the edit should not be lost.
         withContext(NonCancellable) {
             libraryMutex.withLock {
                 val library = library ?: return@withLock
                 tagEdits++
-                emitLibrary(edit(library))
+                emitLibrary(edit(library) ?: return@withLock)
             }
         }
     }
 
-    override suspend fun editMoods(changes: Map<Song, List<String>?>) = editTags { library ->
+    /**
+     * Get what the names of songs change to.
+     *
+     * @param songs The songs to change, which may be older than the current library.
+     * @param change The change to make, or null to reset the songs.
+     * @param namesOf Gets the names that a song has now.
+     * @return The new names of each song that changes, or null for each one that is reset.
+     */
+    private fun MutableLibrary.applyChange(
+        songs: List<Song>,
+        change: NameChange?,
+        namesOf: (Song) -> List<String>,
+    ): Map<Song, List<String>?> {
+        val current = songs.map { findSong(it.uid) ?: it }
+        if (change == null) return current.associateWith { null }
+        return current
+            .associateWith { change.applyTo(namesOf(it)) }
+            .filter { (song, names) -> names != namesOf(song) }
+    }
+
+    override suspend fun editMoods(songs: List<Song>, change: NameChange?) = editTags { library ->
+        val changes = library.applyChange(songs, change) { song -> song.moods.map { it.name.raw } }
+        if (changes.isEmpty()) return@editTags null
         val separators = Separators.from(musicSettings.separators)
         val rows =
             changes.entries.associate { (song, moods) ->
@@ -442,7 +469,12 @@ constructor(
         library.withTagOverrides(overrides, genreRepository.overrides())
     }
 
-    override suspend fun editGenres(changes: Map<Song, List<String>?>) = editTags { library ->
+    override suspend fun editGenres(songs: List<Song>, change: NameChange?) = editTags { library ->
+        val changes =
+            library.applyChange(songs, change) { song ->
+                song.genres.mapNotNull { (it.name as? Name.Known)?.raw }
+            }
+        if (changes.isEmpty()) return@editTags null
         val files = library.files()
         val rows =
             changes.entries.associate { (song, genres) ->
