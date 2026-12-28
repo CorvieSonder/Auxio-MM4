@@ -21,7 +21,6 @@ package org.oxycblt.auxio.music
 import android.content.Context
 import android.net.Uri
 import androidx.lifecycle.ViewModel
-import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
 import javax.inject.Inject
@@ -33,6 +32,7 @@ import kotlinx.coroutines.withContext
 import org.oxycblt.auxio.R
 import org.oxycblt.auxio.list.ListSettings
 import org.oxycblt.auxio.music.tree.PlaylistTreeRepository
+import org.oxycblt.auxio.util.AppScope
 import org.oxycblt.auxio.util.Event
 import org.oxycblt.auxio.util.MutableEvent
 import org.oxycblt.musikr.Album
@@ -138,7 +138,7 @@ constructor(
     ) {
         if (name != null) {
             L.d("Creating $name with ${songs.size} songs]")
-            viewModelScope.launch(Dispatchers.IO) {
+            AppScope.launch {
                 val existing =
                     musicRepository.library?.playlists?.mapTo(mutableSetOf()) { it.uid }.orEmpty()
                 musicRepository.createPlaylist(name, songs)
@@ -176,7 +176,7 @@ constructor(
      */
     fun importPlaylist(uri: Uri? = null, target: Playlist? = null) {
         if (uri != null) {
-            viewModelScope.launch(Dispatchers.IO) {
+            AppScope.launch {
                 val importedPlaylist = externalPlaylistManager.import(uri)
                 if (importedPlaylist == null) {
                     L.e("Could not import playlist")
@@ -235,7 +235,7 @@ constructor(
     fun exportPlaylist(playlist: Playlist, uri: Uri? = null, config: ExportConfig? = null) {
         if (uri != null && config != null) {
             L.d("Exporting playlist to $uri")
-            viewModelScope.launch(Dispatchers.IO) {
+            AppScope.launch {
                 // A library playlist has no songs of its own, so write the ones it shows.
                 val songs = playlistTreeRepository.songsOf(playlist)
                 if (externalPlaylistManager.export(playlist, uri, config, songs)) {
@@ -268,7 +268,7 @@ constructor(
     ) {
         if (name != null) {
             L.d("Renaming $playlist to $name")
-            viewModelScope.launch(Dispatchers.IO) {
+            AppScope.launch {
                 musicRepository.renamePlaylist(playlist, name)
                 if (applySongs.isNotEmpty()) {
                     musicRepository.rewritePlaylist(playlist, applySongs)
@@ -296,7 +296,7 @@ constructor(
         L.d("Removing ${songs.size} songs from ${playlists.size} playlists")
         // The songs and playlists may have been loaded again since they were given out.
         val removed = songs.mapTo(mutableSetOf()) { it.uid }
-        viewModelScope.launch(Dispatchers.IO) {
+        AppScope.launch {
             for (uid in playlists.map { it.uid }) {
                 val playlist = musicRepository.library?.findPlaylist(uid) ?: continue
                 musicRepository.rewritePlaylist(
@@ -336,7 +336,7 @@ constructor(
         if (playlists.isEmpty()) return
         if (rude) {
             L.d("Deleting ${playlists.size} playlists")
-            viewModelScope.launch(Dispatchers.IO) {
+            AppScope.launch {
                 // Children that move up and clash with a name in their new level are renamed.
                 val renames = mutableListOf<Pair<Playlist, String>>()
                 val deleted =
@@ -463,7 +463,7 @@ constructor(
     fun addToPlaylist(songs: List<Song>, playlist: Playlist? = null) {
         if (playlist != null) {
             L.d("Adding ${songs.size} songs to $playlist")
-            viewModelScope.launch(Dispatchers.IO) {
+            AppScope.launch {
                 musicRepository.addToPlaylist(songs, playlist)
                 playlistMessage.put(PlaylistMessage.AddSuccess)
             }
