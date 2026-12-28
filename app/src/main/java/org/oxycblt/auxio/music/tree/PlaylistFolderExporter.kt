@@ -83,8 +83,9 @@ constructor(
                     links,
                     written,
                 )
-            // What was exported is the base that later changes are compared with.
-            playlistSyncRepository.save(written)
+            // Only new playlists get a base here. For the others it is not known whether
+            // MediaMonkey will take over what was exported.
+            playlistSyncRepository.save(written.filter { it.playlistUid !in links })
             count
         } catch (e: Exception) {
             L.e("Unable to export $playlist as a folder")
@@ -131,14 +132,14 @@ constructor(
                         parentUri,
                         DocumentsContract.Document.MIME_TYPE_DIR,
                         name,
-                    )
+                    ),
                 ) {
                     "Unable to create a folder for $playlist"
                 }
         // Every playlist gets its own file, even without songs, so that it carries its IDs.
         val fileUri =
             requireNotNull(
-                DocumentsContract.createDocument(resolver, folderUri, M3U8_MIME, "$name.m3u8")
+                DocumentsContract.createDocument(resolver, folderUri, M3U8_MIME, "$name.m3u8"),
             ) {
                 "Unable to create a file for $playlist"
             }

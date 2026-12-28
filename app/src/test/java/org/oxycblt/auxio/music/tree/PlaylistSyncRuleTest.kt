@@ -57,4 +57,77 @@ class PlaylistSyncRuleTest {
         assertEquals(SyncOutcome.ASK, outcome(base, state("P", "a"), state("P", "b")))
         assertEquals(SyncOutcome.ASK, outcome(base, state("Q", "a", "b"), state("P", "b")))
     }
+
+    /** Between an export and the next sync, once MediaMonkey confirmed the change. */
+    @Test
+    fun changedAfterConfirmedExport() {
+        val sent = state("P", "a", "x")
+        // Taken back in MediaMonkey, alone or with another change.
+        assertEquals(SyncOutcome.TAKE, outcome(sent, sent, state("P", "a")))
+        assertEquals(SyncOutcome.TAKE, outcome(sent, sent, state("P", "a", "b")))
+        // Changed here once more.
+        assertEquals(SyncOutcome.KEEP, outcome(sent, state("P", "a", "c"), sent))
+    }
+
+    private val sd = "/storage/1234-ABCD/x.mp3"
+
+    private fun export(
+        current: PlaylistState,
+        base: PlaylistState?,
+        sent: PlaylistState? = null,
+        known: Boolean = true,
+        cardOut: Boolean = false,
+    ) = exportChoiceOf(current, base, sent, known) { cardOut && it == sd }
+
+    @Test
+    fun exportUntilConfirmed() {
+        val base = state("P", "a")
+        val changed = state("P", "a", "b")
+        assertEquals(ExportChoice.SKIP, export(base, base))
+        assertEquals(ExportChoice.SEND, export(changed, base))
+        assertEquals(ExportChoice.SEND, export(changed, base, sent = changed))
+        // Taken back here after it was sent: MediaMonkey may have applied it.
+        assertEquals(ExportChoice.SEND, export(base, base, sent = changed))
+    }
+
+    @Test
+    fun exportNewPlaylist() {
+        val new = state("P", "a")
+        assertEquals(ExportChoice.SEND, export(new, null))
+        assertEquals(ExportChoice.SEND, export(new, new, sent = new, known = false))
+        assertEquals(ExportChoice.SEND, export(new, new, known = false))
+    }
+
+    @Test
+    fun exportWithSongsMissing() {
+        val base = state("P", "a", sd)
+        // Deleted here: MediaMonkey removes it too.
+        assertEquals(ExportChoice.SEND, export(state("P", "a"), base))
+        // Only the card is out.
+        assertEquals(ExportChoice.SKIP, export(state("P", "a"), base, cardOut = true))
+        assertEquals(ExportChoice.HOLD, export(state("P", "a", "b"), base, cardOut = true))
+        assertEquals(
+            ExportChoice.HOLD,
+            export(state("P", "a"), state("P", "a"), sent = base, cardOut = true),
+        )
+        // Other playlists are not affected.
+        assertEquals(
+            ExportChoice.SEND,
+            export(state("P", "a", "b"), state("P", "a"), cardOut = true),
+        )
+    }
+
+    @Test
+    fun pathsOfMissingSongs() {
+        val entries =
+            listOf(
+                IncomingEntry("/music/a.mp3", setOf("a.mp3")),
+                IncomingEntry(null, setOf("..\\\\x.mp3", "x.mp3")),
+                IncomingEntry(null, setOf("never here.mp3")),
+            )
+        assertEquals(listOf("/music/a.mp3"), pathsOf(entries, listOf()))
+        assertEquals(listOf("/music/a.mp3", "/sd/X.mp3"), pathsOf(entries, listOf("/sd/X.mp3")))
+        // MediaMonkey removed it as well.
+        assertEquals(listOf("/music/a.mp3"), pathsOf(entries.take(1), listOf("/sd/X.mp3")))
+    }
 }

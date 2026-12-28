@@ -97,6 +97,10 @@ fun Fragment.setupPlaylistFolders(folderModel: PlaylistFolderViewModel) {
             if (message is FolderMessage.Synced && message.result.incomplete) {
                 Toast.makeText(context, R.string.lng_sync_incomplete, Toast.LENGTH_LONG).show()
             }
+            if (message is FolderMessage.ChangesExported && message.held > 0) {
+                val held = context.getString(R.string.lng_playlist_changes_held, message.held)
+                Toast.makeText(context, held, Toast.LENGTH_LONG).show()
+            }
         }
     }
 }
@@ -156,7 +160,7 @@ private fun Fragment.askConflicts(
                 R.plurals.fmt_sync_conflicts,
                 plan.conflicts.size,
                 plan.conflicts.size,
-            )
+            ),
         )
         .setSingleChoiceItems(choices.map { context.getString(it.second) }.toTypedArray(), 0, null)
         .setPositiveButton(R.string.lbl_ok) { dialog, _ ->

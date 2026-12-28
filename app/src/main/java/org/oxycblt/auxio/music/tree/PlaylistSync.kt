@@ -33,6 +33,9 @@ import org.oxycblt.musikr.Song
  * extra "#" lines at the end of the file. Other M3U readers skip them.
  *
  * @param base The song paths at the last sync, only in files of an "Export changes" folder.
+ * @param changeId Identifies the change in a file of an "Export changes" folder. It stays the same
+ *   when the same change is sent again.
+ * @param appliedId The [changeId] that MediaMonkey last applied to the playlist, in its exports.
  * @param library Whether the playlist is a library playlist. Its file then lists no songs, as its
  *   songs come from its children on both sides.
  */
@@ -44,6 +47,8 @@ data class PlaylistIds(
     val baseName: String? = null,
     val base: List<String>? = null,
     val library: Boolean = false,
+    val changeId: String? = null,
+    val appliedId: String? = null,
 ) {
     /** The lines to append to a playlist file. */
     fun toLines(): String = buildString {
@@ -52,6 +57,8 @@ data class PlaylistIds(
         mmId?.let { append("$MM_ID$it\n") }
         mmParent?.let { append("$MM_PARENT$it\n") }
         if (library) append("$LIBRARY\n")
+        changeId?.let { append("$CHANGE_ID$it\n") }
+        appliedId?.let { append("$APPLIED_ID$it\n") }
         if (base != null) {
             append("$BASE_NAME${baseName ?: ""}\n")
             append("$BASE_START\n")
@@ -68,6 +75,8 @@ data class PlaylistIds(
         private const val BASE_START = "#BASE-START"
         private const val BASE = "#BASE:"
         private const val LIBRARY = "#LIBRARY-PLAYLIST"
+        private const val CHANGE_ID = "#AUXIO-CHANGE:"
+        private const val APPLIED_ID = "#APPLIED:"
 
         /** Read the ID lines of a playlist file's [text]. */
         fun parse(text: String): PlaylistIds {
@@ -85,6 +94,9 @@ data class PlaylistIds(
                         ids = ids.copy(mmParent = line.after(MM_PARENT)?.toLongOrNull())
                     line.startsWith(BASE_NAME) ->
                         ids = ids.copy(baseName = line.removePrefix(BASE_NAME))
+                    line.startsWith(CHANGE_ID) -> ids = ids.copy(changeId = line.after(CHANGE_ID))
+                    line.startsWith(APPLIED_ID) ->
+                        ids = ids.copy(appliedId = line.after(APPLIED_ID))
                     line == LIBRARY -> ids = ids.copy(library = true)
                     line == BASE_START -> base = base ?: mutableListOf()
                     line.startsWith(BASE) -> base?.add(line.removePrefix(BASE))
@@ -102,13 +114,16 @@ data class PlaylistState(val name: String, val parentUid: Music.UID?, val songs:
     fun toLink(playlistUid: Music.UID, mmId: Long?) =
         PlaylistSyncLink(playlistUid, mmId, name, parentUid, songs.joinToString("\n"))
 
+    fun toSent(playlistUid: Music.UID, changeId: String, library: Boolean) =
+        SentPlaylist(playlistUid, changeId, name, parentUid, songs.joinToString("\n"), library)
+
     companion object {
         fun of(link: PlaylistSyncLink) =
-            PlaylistState(
-                link.name,
-                link.parentUid,
-                if (link.songs.isEmpty()) listOf() else link.songs.split("\n"),
-            )
+            PlaylistState(link.name, link.parentUid, songsIn(link.songs))
+
+        fun of(sent: SentPlaylist) = PlaylistState(sent.name, sent.parentUid, songsIn(sent.songs))
+
+        private fun songsIn(lines: String) = if (lines.isEmpty()) listOf() else lines.split("\n")
     }
 }
 
@@ -128,8 +143,17 @@ constructor(
     }
 
     suspend fun forget(playlistUids: List<Music.UID>) {
-        if (playlistUids.isNotEmpty()) dao.deleteLinks(playlistUids)
+        if (playlistUids.isEmpty()) return
+        dao.deleteLinks(playlistUids)
+        dao.deleteSent(playlistUids)
     }
+
+    /** The changes that were sent to MediaMonkey and are not known to have arrived there. */
+    suspend fun sent(): Map<Music.UID, SentPlaylist> = dao.getSent().associateBy { it.playlistUid }
+
+    suspend fun saveSent(sent: SentPlaylist) = dao.insertSent(sent)
+
+    suspend fun forgetSent(playlistUid: Music.UID) = dao.deleteSent(listOf(playlistUid))
 
     /** The current state of [playlist]. */
     suspend fun stateOf(playlist: Playlist): PlaylistState {

@@ -50,3 +50,59 @@ fun syncOutcomeOf(
         base.name == current.name && base.songs == current.songs -> SyncOutcome.TAKE
         else -> SyncOutcome.ASK
     }
+
+/** What "Export playlist changes" does with a playlist. */
+enum class ExportChoice {
+    /** MediaMonkey has this state already. */
+    SKIP,
+    SEND,
+    /** Not now: songs would look removed that are only on a storage that is not mounted. */
+    HOLD,
+}
+
+/**
+ * Decide whether to send a playlist to MediaMonkey.
+ *
+ * @param current The playlist's state here.
+ * @param base The last state known to be in MediaMonkey, or null if the playlist is new.
+ * @param sent The state that was last sent, or null if a sync confirmed it since.
+ * @param known Whether MediaMonkey is known to have the playlist.
+ * @param isAway Whether the song at a path is on a storage that is not mounted.
+ */
+fun exportChoiceOf(
+    current: PlaylistState,
+    base: PlaylistState?,
+    sent: PlaylistState?,
+    known: Boolean,
+    isAway: (String) -> Boolean,
+): ExportChoice {
+    // What was sent may be applied or not, so going back to the base is a change too.
+    val settled = if (known && sent == null) base else null
+    val present = settled?.let { it.copy(songs = it.songs.filterNot(isAway)) }
+    return when {
+        current == present -> ExportChoice.SKIP
+        (base?.songs.orEmpty() + sent?.songs.orEmpty()).any(isAway) -> ExportChoice.HOLD
+        else -> ExportChoice.SEND
+    }
+}
+
+/**
+ * An entry of an incoming playlist.
+ *
+ * @param path The path of its song here, or null if there is none.
+ * @param fileNames The file names that the entry can stand for, in lower case.
+ */
+data class IncomingEntry(val path: String?, val fileNames: Set<String>)
+
+/**
+ * The paths of [entries]. Those without a song here are left out, unless they are one of the [gone]
+ * songs: ones that the playlist had here before, but that were deleted or are not reachable now.
+ */
+fun pathsOf(entries: List<IncomingEntry>, gone: List<String>): List<String> {
+    val left = gone.toMutableList()
+    return entries.mapNotNull { entry ->
+        if (entry.path != null) return@mapNotNull entry.path
+        val i = left.indexOfFirst { it.substringAfterLast('/').lowercase() in entry.fileNames }
+        if (i >= 0) left.removeAt(i) else null
+    }
+}

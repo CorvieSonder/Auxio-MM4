@@ -20,9 +20,12 @@ package org.oxycblt.auxio.music.tree
 
 import android.content.Context
 import android.net.Uri
+import android.os.Environment
 import android.provider.DocumentsContract
 import android.webkit.MimeTypeMap
 import dagger.hilt.android.qualifiers.ApplicationContext
+import java.io.File
+import java.util.UUID
 import javax.inject.Inject
 import org.oxycblt.auxio.music.MusicRepository
 import org.oxycblt.musikr.playlist.ExportConfig
@@ -30,8 +33,9 @@ import org.oxycblt.musikr.playlist.ExternalPlaylistManager
 import timber.log.Timber as L
 
 /**
- * Writes the playlists that changed since the last sync into a flat "changes" folder, for
- * MediaMonkey's "Apply phone changes" script.
+ * Writes the playlists that differ from what MediaMonkey is known to have into a flat "changes"
+ * folder, for MediaMonkey's "Apply phone changes" script. A change is sent again with every export
+ * until a sync shows that it arrived.
  *
  * Each new or changed playlist becomes one M3U8 file with absolute paths, its IDs here and in
  * MediaMonkey, its parent's IDs, and its songs at the last sync (so MediaMonkey can merge).
@@ -47,8 +51,12 @@ constructor(
 ) {
     private val externalPlaylistManager = ExternalPlaylistManager.from(context)
 
-    /** The outcome of an export. */
-    data class Result(val changed: Int, val deleted: Int)
+    /**
+     * The outcome of an export.
+     *
+     * @param held The changed playlists that were not sent, see [ExportChoice.HOLD].
+     */
+    data class Result(val changed: Int, val deleted: Int, val held: Int)
 
     /**
      * Write the changes into a "changes" folder inside the document tree at [treeUri], replacing
@@ -83,7 +91,7 @@ constructor(
                             DocumentsContract.buildDocumentUriUsingTree(treeUri, rootId),
                             DocumentsContract.Document.MIME_TYPE_DIR,
                             FOLDER_NAME,
-                        )
+                        ),
                     ) {
                         "Unable to create the changes folder"
                     }
@@ -91,7 +99,10 @@ constructor(
 
             val links = playlistSyncRepository.links()
             val songsByPath = library.songs.associateBy(PlaylistSyncRepository::pathOf)
-            val written = mutableListOf<PlaylistSyncLink>()
+            val sent = playlistSyncRepository.sent()
+            val storages = Storages()
+            var changed = 0
+            var held = 0
             val usedNames = mutableSetOf<String>()
             for (playlist in library.playlists) {
                 val state = playlistSyncRepository.stateOf(playlist)
@@ -99,10 +110,35 @@ constructor(
                 // The library flag is not part of the saved state, so library playlists are always
                 // written. They hold no songs, so this costs little.
                 val library = playlistTreeRepository.isLibrary(playlist)
-                if (link != null && PlaylistState.of(link) == state && !library) {
+                val lastSent = sent[playlist.uid]
+                val choice =
+                    if (library) {
+                        ExportChoice.SEND
+                    } else {
+                        exportChoiceOf(
+                            state,
+                            link?.let(PlaylistState::of),
+                            lastSent?.let(PlaylistState::of),
+                            link?.mmId != null,
+                        ) {
+                            it !in songsByPath && !storages.isMounted(it)
+                        }
+                    }
+                if (choice == ExportChoice.SKIP) {
                     continue
                 }
-                val base = link?.let(PlaylistState::of)
+                if (choice == ExportChoice.HOLD) {
+                    L.w("Not sending ${state.name}, as some of its songs are not reachable")
+                    held++
+                    continue
+                }
+                // A new playlist starts with its own state, so that the base stays the same when it
+                // is sent again.
+                val base = link?.let(PlaylistState::of) ?: state
+                val changeId =
+                    lastSent
+                        ?.takeIf { PlaylistState.of(it) == state && it.library == library }
+                        ?.changeId ?: UUID.randomUUID().toString()
                 val stem = PlaylistFolderExporter.fileNameOf(state.name)
                 var name = stem
                 var n = 2
@@ -116,7 +152,7 @@ constructor(
                             folderUri,
                             M3U8_MIME,
                             "$name.m3u8",
-                        )
+                        ),
                     ) {
                         "Unable to create a file for $playlist"
                     }
@@ -129,16 +165,22 @@ constructor(
                         auxioParent = state.parentUid?.toString(),
                         mmId = link?.mmId,
                         mmParent = state.parentUid?.let { links[it]?.mmId },
-                        baseName = base?.name,
+                        baseName = base.name,
                         // With tag info, so MediaMonkey can find songs whose paths differ.
                         base =
-                            base?.songs?.map { path ->
+                            base.songs.map { path ->
                                 songsByPath[path]?.let { EntryInfo.of(it).toBaseLine(path) } ?: path
                             },
                         library = library,
+                        changeId = changeId,
                     )
                 PlaylistSyncRepository.appendText(resolver, fileUri, ids.toLines())
-                written.add(state.toLink(playlist.uid, link?.mmId))
+                // An existing base only moves with a sync, once MediaMonkey has the change.
+                if (link == null) {
+                    playlistSyncRepository.save(listOf(state.toLink(playlist.uid, null)))
+                }
+                playlistSyncRepository.saveSent(state.toSent(playlist.uid, changeId, library))
+                changed++
             }
 
             val deleted = links.values.filter { library.findPlaylist(it.playlistUid) == null }
@@ -150,7 +192,7 @@ constructor(
                             folderUri,
                             "text/plain",
                             DELETED_NAME,
-                        )
+                        ),
                     ) {
                         "Unable to create the deletion list"
                     }
@@ -161,14 +203,25 @@ constructor(
                 resolver.openOutputStream(uri, "wt")?.use { it.write(text.toByteArray()) }
             }
 
-            // What was sent is the new base: MediaMonkey will match it after applying.
-            playlistSyncRepository.save(written)
-            playlistSyncRepository.forget(deleted.map { it.playlistUid })
-            Result(written.size, deleted.size)
+            Result(changed, deleted.size, held)
         } catch (e: Exception) {
             L.e("Unable to export the playlist changes")
             L.e(e.stackTraceToString())
             null
+        }
+    }
+
+    /** Tells which storages are mounted, asking the system once for each. */
+    private class Storages {
+        private val mounted = mutableMapOf<String, Boolean>()
+
+        fun isMounted(path: String): Boolean {
+            // As in "/storage/1234-ABCD".
+            val storage = path.split("/").take(3).joinToString("/")
+            return mounted.getOrPut(storage) {
+                val state = Environment.getExternalStorageState(File(path))
+                state == Environment.MEDIA_MOUNTED || state == Environment.MEDIA_MOUNTED_READ_ONLY
+            }
         }
     }
 

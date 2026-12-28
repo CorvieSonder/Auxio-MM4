@@ -25,9 +25,11 @@ import javax.inject.Inject
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.oxycblt.auxio.music.MusicRepository
+import org.oxycblt.musikr.Library
 import org.oxycblt.musikr.Music
 import org.oxycblt.musikr.Playlist
 import org.oxycblt.musikr.Song
+import org.oxycblt.musikr.playlist.PossiblePaths
 import timber.log.Timber as L
 
 /**
@@ -57,12 +59,22 @@ constructor(
     class Item(
         val name: String,
         val songs: List<Song>,
+        /**
+         * The song paths that MediaMonkey has. Unlike [songs] with the songs that the playlist had
+         * here before but that are gone now, so that it stays known that MediaMonkey has them.
+         */
+        val paths: List<String>,
         val missing: Int,
         val ids: PlaylistIds,
         /** The playlist here to update, or null to create a new one. */
         val target: Playlist?,
-        /** The playlist's state at the last sync, null if never synced. */
+        /**
+         * The last state known to be in MediaMonkey, without songs that are gone here. Null if the
+         * playlist was never synced.
+         */
         val base: PlaylistState?,
+        /** Whether MediaMonkey confirmed that it applied the change that was last sent. */
+        val confirmed: Boolean,
         /** The playlist's current state here. */
         val current: PlaylistState?,
         /** Whether the playlist was deleted here since the last sync; it is not recreated. */
@@ -94,11 +106,14 @@ constructor(
         val items: List<Item>,
         /** Linked playlists here that MediaMonkey no longer has. */
         val missing: List<Playlist>,
+        /** Playlists that neither side has any more. */
+        val gone: List<Music.UID>,
         /** Whether a full export could not be read completely, so [missing] is not known. */
         val incomplete: Boolean,
     ) {
         /** This plan with only [selected] of its missing playlists. */
-        fun deleting(selected: List<Playlist>) = Plan(scan, parentUid, items, selected, incomplete)
+        fun deleting(selected: List<Playlist>) =
+            Plan(scan, parentUid, items, selected, gone, incomplete)
 
         val conflicts: List<Item>
             get() = flatten(items).filter { it.isConflict }
@@ -131,7 +146,8 @@ constructor(
     ): Plan? {
         return try {
             val links = playlistSyncRepository.links()
-            val planner = Planner(scan, links)
+            val library = musicRepository.library ?: return null
+            val planner = Planner(scan, links, playlistSyncRepository.sent(), library)
             val items =
                 if (wrap) {
                     listOf(
@@ -140,24 +156,26 @@ constructor(
                             scan.own,
                             selected.filter { it != scan.own },
                             parent,
-                        )
+                        ),
                     )
                 } else {
                     planner.items(selected, parent)
                 }
             val seen = if (scan.fullExport) idsOf(scan) else null
-            val missing =
+            val (here, gone) =
                 seen
                     ?.let { links.values.filterNot(it::has) }
                     .orEmpty()
-                    // Without a MediaMonkey ID, MediaMonkey never had it, so did not delete it.
-                    .filter { it.mmId != null }
-                    .mapNotNull { musicRepository.library?.findPlaylist(it.playlistUid) }
+                    .partition { library.findPlaylist(it.playlistUid) != null }
+            // Without a MediaMonkey ID, MediaMonkey never had it, so did not delete it.
+            val missing =
+                here.filter { it.mmId != null }.mapNotNull { library.findPlaylist(it.playlistUid) }
             Plan(
                 scan,
                 parent?.uid,
                 items.filterNotNull(),
                 missing,
+                gone.map { it.playlistUid },
                 incomplete = scan.fullExport && seen == null,
             )
         } catch (e: Exception) {
@@ -211,8 +229,11 @@ constructor(
     private inner class Planner(
         val scan: PlaylistFolderImporter.Scan,
         val links: Map<Music.UID, PlaylistSyncLink>,
+        val sent: Map<Music.UID, SentPlaylist>,
+        library: Library,
     ) {
         private val claimed = mutableSetOf<Music.UID>()
+        private val pathsHere = library.songs.mapTo(mutableSetOf(), PlaylistSyncRepository::pathOf)
 
         suspend fun items(documents: List<PlaylistDocument>, parent: Playlist?): List<Item> =
             documents.mapNotNull { document ->
@@ -248,7 +269,7 @@ constructor(
             }
             // A folder without its own file: a playlist without songs or IDs.
             val target = findTarget(PlaylistIds(), folder.name, parent)
-            return item(folder.name, listOf(), 0, PlaylistIds(), target, false, rest)
+            return item(folder.name, listOf(), PlaylistIds(), target, false, rest)
         }
 
         private suspend fun fileItem(
@@ -264,14 +285,13 @@ constructor(
                 )
             val ids = PlaylistIds.parse(text)
             val name = importer.nameOf(imported, file)
-            val (songs, missing) = importer.resolve(imported, EntryInfo.parseAll(text))
-            return item(name, songs, missing, ids, findTarget(ids, name, parent), true, rest)
+            val entries = imported.paths.zip(importer.resolve(imported, EntryInfo.parseAll(text)))
+            return item(name, entries, ids, findTarget(ids, name, parent), true, rest)
         }
 
         private suspend fun item(
             name: String,
-            songs: List<Song>,
-            missing: Int,
+            entries: List<Pair<PossiblePaths, Song?>>,
             ids: PlaylistIds,
             found: Found,
             hasFile: Boolean,
@@ -279,16 +299,34 @@ constructor(
         ): Item {
             val target = found.playlist
             target?.let { claimed.add(it.uid) }
-            val base = target?.let { links[it.uid] }?.let(PlaylistState::of)
+            val link = target?.let { links[it.uid] }?.let(PlaylistState::of)
+            val change = target?.let { sent[it.uid] }
+            val confirmed = change != null && change.changeId == ids.appliedId
+            val lastSent = change?.let(PlaylistState::of)
+            // Once applied, what was sent is the last state that both sides had.
+            val base = if (confirmed) lastSent else link
+            val had = link?.songs.orEmpty() + lastSent?.songs.orEmpty()
+            val paths =
+                pathsOf(
+                    entries.map { (candidates, song) ->
+                        IncomingEntry(
+                            song?.let(PlaylistSyncRepository::pathOf),
+                            candidates.mapNotNullTo(mutableSetOf()) { it.name?.lowercase() },
+                        )
+                    },
+                    had.filter { it !in pathsHere }.distinct(),
+                )
             val current = target?.let { playlistSyncRepository.stateOf(it) }
             val children = items(rest, target)
             return Item(
                 name,
-                songs,
-                missing,
+                entries.mapNotNull { it.second },
+                paths,
+                entries.count { it.second == null },
                 ids,
                 target,
-                base,
+                base?.let { it.copy(songs = it.songs.filter { path -> path in pathsHere }) },
+                confirmed,
                 current,
                 found.deletedHere,
                 hasFile,
@@ -299,13 +337,17 @@ constructor(
 
         /**
          * The playlist here that an incoming playlist updates: by its ID here, then by its
-         * MediaMonkey ID, then (for playlists never synced) by name among [parent]'s children.
+         * MediaMonkey ID (both also find one that was deleted here), then (for playlists never
+         * synced) by name among [parent]'s children.
          */
         private suspend fun findTarget(ids: PlaylistIds, name: String, parent: Playlist?): Found {
             val library = musicRepository.library ?: return Found(null, false)
-            val byId = ids.auxioId?.let { Music.UID.fromString(it) }?.let(library::findPlaylist)
+            val uid = ids.auxioId?.let { Music.UID.fromString(it) }
+            val byId = uid?.let(library::findPlaylist)
             if (byId != null && byId.uid !in claimed) return Found(byId, false)
-            val link = ids.mmId?.let { mmId -> links.values.find { it.mmId == mmId } }
+            val link =
+                uid?.let { links[it] }
+                    ?: ids.mmId?.let { mmId -> links.values.find { it.mmId == mmId } }
             if (link != null) {
                 val linked = library.findPlaylist(link.playlistUid)
                 return if (linked != null && linked.uid !in claimed) Found(linked, false)
@@ -342,7 +384,7 @@ constructor(
                 }
                 playlistSyncRepository.forget(plan.missing.map { it.uid })
             }
-            playlistSyncRepository.save(applier.links)
+            playlistSyncRepository.forget(plan.gone)
             if (applier.report.isNotEmpty()) {
                 writeReport(plan, applier.report.toString())
             }
@@ -366,7 +408,6 @@ constructor(
         var updated = 0
         var conflicts = 0
         var missing = 0
-        val links = mutableListOf<PlaylistSyncLink>()
         val report = StringBuilder()
 
         suspend fun apply(item: Item, parent: Playlist?) {
@@ -378,12 +419,35 @@ constructor(
             val playlist =
                 if (item.target == null) create(item, parent) else update(item, item.target, parent)
             if (playlist != null) {
-                links.add(
-                    playlistSyncRepository.stateOf(playlist).toLink(playlist.uid, item.ids.mmId)
-                )
+                saveLink(item, playlist, parent)
             }
             for (child in item.children) {
                 apply(child, playlist ?: parent)
+            }
+        }
+
+        /**
+         * Remember what MediaMonkey has. If the [playlist] here differs from it, it still counts as
+         * changed and is sent with the next export.
+         */
+        private suspend fun saveLink(item: Item, playlist: Playlist, parent: Playlist?) {
+            val current = playlistSyncRepository.stateOf(playlist)
+            val state =
+                if (item.target == null) {
+                    // Just created. Its name may have got a number.
+                    current
+                } else {
+                    val songs =
+                        when {
+                            item.ids.library -> listOf()
+                            !item.hasFile -> current.songs
+                            else -> item.paths
+                        }
+                    PlaylistState(item.name, parent?.uid, songs)
+                }
+            playlistSyncRepository.save(listOf(state.toLink(playlist.uid, item.ids.mmId)))
+            if (item.confirmed || state == current) {
+                playlistSyncRepository.forgetSent(playlist.uid)
             }
         }
 

@@ -249,9 +249,10 @@
     <string name="lng_playlist_folder_synced">%1$d created, %2$d updated, %3$d changed on both sides, %4$d deleted, %5$d songs not found</string>
     <string name="lng_sync_incomplete">Part of the export could not be read, so deleted playlists were not looked for</string>
     <string name="lng_playlist_changes_exported">%1$d changed playlists and %2$d deletions exported</string>
+    <string name="lng_playlist_changes_held">%d changed playlists not sent, as some of their songs are on a storage that is not connected</string>
     <string name="set_playlist_sync">Playlists</string>
     <string name="set_export_playlist_changes">Export playlist changes</string>
-    <string name="set_export_playlist_changes_desc">Write the playlists changed since the last folder export or import into a \"changes\" folder, for MediaMonkey\'s \"Apply phone changes\"</string>
+    <string name="set_export_playlist_changes_desc">Write the playlists changed since the last sync with MediaMonkey into a \"changes\" folder, for MediaMonkey\'s \"Apply phone changes\"</string>
     <string name="lbl_import_folder_itself">Import \"%s\" itself as one playlist holding the items below</string>
     <string name="lng_playlist_folder_exported">%d playlists exported</string>
     <string name="lng_playlist_folder_imported">%1$d playlists imported, %2$d songs not found</string>

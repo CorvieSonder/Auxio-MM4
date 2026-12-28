@@ -118,7 +118,7 @@ constructor(
                     FolderMessage.Imported(result.playlists, result.missingSongs)
                 } else {
                     FolderMessage.ImportFailed
-                }
+                },
             )
         }
     }
@@ -139,17 +139,23 @@ constructor(
     ) {
         val result = sync.apply(plan, choice, delete)
         message.put(
-            if (result != null) FolderMessage.Synced(result) else FolderMessage.ImportFailed
+            if (result != null) FolderMessage.Synced(result) else FolderMessage.ImportFailed,
         )
     }
 
-    /** Write the playlists changed since the last sync into the folder at [treeUri]. */
+    /**
+     * Write the playlists that MediaMonkey is not known to have like this into the folder at
+     * [treeUri].
+     */
     fun exportChanges(treeUri: Uri) {
         viewModelScope.launch(Dispatchers.IO) {
             val result = changesExporter.export(treeUri)
             message.put(
-                if (result != null) FolderMessage.ChangesExported(result.changed, result.deleted)
-                else FolderMessage.ExportFailed
+                if (result != null) {
+                    FolderMessage.ChangesExported(result.changed, result.deleted, result.held)
+                } else {
+                    FolderMessage.ExportFailed
+                },
             )
         }
     }
@@ -159,7 +165,7 @@ constructor(
         viewModelScope.launch(Dispatchers.IO) {
             val count = exporter.export(playlist, treeUri, config, replace)
             message.put(
-                if (count != null) FolderMessage.Exported(count) else FolderMessage.ExportFailed
+                if (count != null) FolderMessage.Exported(count) else FolderMessage.ExportFailed,
             )
         }
     }
@@ -183,5 +189,5 @@ sealed interface FolderMessage {
 
     data class Synced(val result: PlaylistFolderSync.Result) : FolderMessage
 
-    data class ChangesExported(val changed: Int, val deleted: Int) : FolderMessage
+    data class ChangesExported(val changed: Int, val deleted: Int, val held: Int) : FolderMessage
 }

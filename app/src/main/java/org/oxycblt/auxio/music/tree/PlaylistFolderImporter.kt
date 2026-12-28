@@ -109,7 +109,7 @@ constructor(
                                 PlaylistSyncRepository.readText(
                                     context.contentResolver,
                                     DocumentsContract.buildDocumentUriUsingTree(treeUri, it.id),
-                                )
+                                ),
                             )
                             .mmId != null
                     }
@@ -217,7 +217,7 @@ constructor(
                         PlaylistSyncRepository.readText(
                             context.contentResolver,
                             DocumentsContract.buildDocumentUriUsingTree(treeUri, own.id),
-                        )
+                        ),
                     )
                     .library
         // A library playlist's songs come from its children.
@@ -282,9 +282,9 @@ constructor(
         imported: ImportedPlaylist,
         counter: Counter,
     ): List<Song> {
-        val (songs, missing) = resolve(imported, readInfos(treeUri, file))
-        counter.missingSongs += missing
-        return songs
+        val songs = resolve(imported, readInfos(treeUri, file))
+        counter.missingSongs += songs.count { it == null }
+        return songs.filterNotNull()
     }
 
     /** The tag info of each entry in [file], in the same order as its paths. */
@@ -293,25 +293,20 @@ constructor(
             PlaylistSyncRepository.readText(
                 context.contentResolver,
                 DocumentsContract.buildDocumentUriUsingTree(treeUri, file.id),
-            )
+            ),
         )
 
     /**
-     * The library songs of [imported], and how many of its entries matched none. A path that
-     * matches nothing falls back to the entry's tag info in [infos] (title and length).
+     * The library song of each entry of [imported], null if it matches none. A path that matches
+     * nothing falls back to the entry's tag info in [infos] (title and length).
      */
-    internal fun resolve(
-        imported: ImportedPlaylist,
-        infos: List<EntryInfo>,
-    ): Pair<List<Song>, Int> {
-        val library = musicRepository.library ?: return listOf<Song>() to imported.paths.size
+    internal fun resolve(imported: ImportedPlaylist, infos: List<EntryInfo>): List<Song?> {
+        val library = musicRepository.library ?: return imported.paths.map { null }
         val matcher = matcherFor(library)
-        val songs =
-            imported.paths.mapIndexedNotNull { i, candidates ->
-                candidates.firstNotNullOfOrNull(library::findSongByPath)
-                    ?: infos.getOrNull(i)?.let(matcher::find)
-            }
-        return songs to imported.paths.size - songs.size
+        return imported.paths.mapIndexed { i, candidates ->
+            candidates.firstNotNullOfOrNull(library::findSongByPath)
+                ?: infos.getOrNull(i)?.let(matcher::find)
+        }
     }
 
     private var matcher: Pair<Library, PlaylistSongMatcher>? = null
