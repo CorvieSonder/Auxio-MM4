@@ -37,6 +37,7 @@ import org.oxycblt.auxio.music.MusicViewModel
 import org.oxycblt.auxio.playback.PlaybackViewModel
 import org.oxycblt.auxio.playback.mode.QueueModeViewModel
 import org.oxycblt.auxio.ui.ViewBindingFragment
+import org.oxycblt.auxio.util.collect
 import org.oxycblt.auxio.util.collectImmediately
 import org.oxycblt.musikr.Song
 import timber.log.Timber as L
@@ -95,7 +96,8 @@ class QueueFragment : ViewBindingFragment<FragmentQueueBinding>(), EditClickList
             ::updateQueue,
         )
         collectImmediately(queueModeModel.added, queueAdapter::setAdded)
-        collectImmediately(queueModeModel.canUndoClear, ::updateUndoBar)
+        // Not immediately, as the bar can only be made once this view is part of the screen.
+        collect(queueModeModel.canUndoClear, ::updateUndoBar)
     }
 
     override fun onDestroyBinding(binding: FragmentQueueBinding) {
