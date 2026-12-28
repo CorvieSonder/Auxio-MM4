@@ -68,18 +68,44 @@ object PlaylistDocuments {
         }
 
     /**
+     * Find the file or folder called [name] to write to it again.
+     *
+     * The storage of a phone does not tell upper and lower case apart, so creating "rock" next to
+     * "Rock" would give "rock (1)". Other storages do, so the exact name goes first.
+     *
+     * @param documents Where to look.
+     * @param used The IDs of the ones that were already written to.
+     */
+    fun findUnused(
+        documents: List<PlaylistDocument>,
+        name: String,
+        isFolder: Boolean,
+        used: Set<String>,
+    ): PlaylistDocument? {
+        val unused = documents.filter { it.isFolder == isFolder && it.id !in used }
+        return unused.find { it.name == name }
+            ?: unused.find { it.name.equals(name, ignoreCase = true) }
+    }
+
+    /**
      * Remove the playlist files inside the folder [folderId], and its sub-folders that are empty
      * afterwards. Other files, and the folders holding them, are kept.
      *
+     * @param keep The IDs of files and folders to keep.
      * @return Whether the folder itself is empty afterwards.
      */
-    fun clean(resolver: ContentResolver, treeUri: Uri, folderId: String): Boolean {
+    fun clean(
+        resolver: ContentResolver,
+        treeUri: Uri,
+        folderId: String,
+        keep: Set<String> = setOf(),
+    ): Boolean {
         var empty = true
         for (child in listChildren(resolver, treeUri, folderId)) {
             val removable =
-                if (child.isFolder) clean(resolver, treeUri, child.id)
+                if (child.isFolder) clean(resolver, treeUri, child.id, keep)
                 else isPlaylistFile(child.name)
-            if (removable) {
+            if (removable && child.id !in keep) {
                 DocumentsContract.deleteDocument(
                     resolver,
                     DocumentsContract.buildDocumentUriUsingTree(treeUri, child.id),

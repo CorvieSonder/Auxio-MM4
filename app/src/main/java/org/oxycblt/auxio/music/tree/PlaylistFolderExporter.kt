@@ -51,8 +51,9 @@ constructor(
     /**
      * Export [playlist] and its descendants into the document tree at [treeUri].
      *
-     * @param replace Whether to write into an existing folder of the same name after removing its
-     *   playlist files, instead of creating a new "<name> (1)" folder next to it.
+     * @param replace Whether to write into an existing folder of the same name, instead of creating
+     *   a new "<name> (1)" folder next to it. Its other playlist files are removed, but only once
+     *   everything was written.
      * @return The number of playlists exported, or null if the export failed.
      */
     suspend fun export(
@@ -63,15 +64,19 @@ constructor(
     ): Int? {
         return try {
             val rootId = DocumentsContract.getTreeDocumentId(treeUri)
-            if (replace) {
-                val resolver = context.contentResolver
-                val name = fileNameOf(playlist.name.raw)
-                PlaylistDocuments.listChildren(resolver, treeUri, rootId)
-                    .find { it.isFolder && it.name == name }
-                    ?.let { PlaylistDocuments.clean(resolver, treeUri, it.id) }
-            }
+            val resolver = context.contentResolver
+            val replaced =
+                if (replace) {
+                    val name = fileNameOf(playlist.name.raw)
+                    PlaylistDocuments.listChildren(resolver, treeUri, rootId).find {
+                        it.isFolder && it.name == name
+                    }
+                } else {
+                    null
+                }
             val links = playlistSyncRepository.links()
             val written = mutableListOf<PlaylistSyncLink>()
+            val used = mutableSetOf<String>()
             val count =
                 exportInto(
                     treeUri,
@@ -79,13 +84,15 @@ constructor(
                     playlist,
                     config,
                     mutableSetOf(),
-                    replace,
+                    replaced,
+                    used,
                     links,
                     written,
                 )
             // Only new playlists get a base here. For the others it is not known whether
             // MediaMonkey will take over what was exported.
             playlistSyncRepository.save(written.filter { it.playlistUid !in links })
+            replaced?.let { PlaylistDocuments.clean(resolver, treeUri, it.id, used) }
             count
         } catch (e: Exception) {
             L.e("Unable to export $playlist as a folder")
@@ -95,8 +102,11 @@ constructor(
     }
 
     /**
-     * Write [playlist] into a folder inside [parentId]. With [reuse], a folder of the same name
-     * that is left over from a cleaned export is written into instead of creating a new one.
+     * Write [playlist] into a folder inside [parentId].
+     *
+     * @param existing The folder of an earlier export to write into, or null to create one. Files
+     *   and folders in it are used again if their names fit.
+     * @param used Gets the IDs of all files and folders that were written.
      */
     private suspend fun exportInto(
         treeUri: Uri,
@@ -104,7 +114,8 @@ constructor(
         playlist: Playlist,
         config: ExportConfig,
         seen: MutableSet<Playlist>,
-        reuse: Boolean,
+        existing: PlaylistDocument?,
+        used: MutableSet<String>,
         links: Map<Music.UID, PlaylistSyncLink>,
         written: MutableList<PlaylistSyncLink>,
     ): Int {
@@ -114,14 +125,6 @@ constructor(
         val resolver = context.contentResolver
         val name = fileNameOf(playlist.name.raw)
         val parentUri = DocumentsContract.buildDocumentUriUsingTree(treeUri, parentId)
-        val existing =
-            if (reuse) {
-                PlaylistDocuments.listChildren(resolver, treeUri, parentId).find {
-                    it.isFolder && it.name == name
-                }
-            } else {
-                null
-            }
         // The provider renames the folder to "<name> (1)" if one with this name already exists,
         // so nothing gets overwritten.
         val folderUri =
@@ -136,13 +139,22 @@ constructor(
                 ) {
                     "Unable to create a folder for $playlist"
                 }
+        val folderId = DocumentsContract.getDocumentId(folderUri)
+        used.add(folderId)
+        val old =
+            if (existing != null) PlaylistDocuments.listChildren(resolver, treeUri, folderId)
+            else listOf()
         // Every playlist gets its own file, even without songs, so that it carries its IDs.
         val fileUri =
-            requireNotNull(
-                DocumentsContract.createDocument(resolver, folderUri, M3U8_MIME, "$name.m3u8"),
-            ) {
-                "Unable to create a file for $playlist"
+            PlaylistDocuments.findUnused(old, "$name.m3u8", isFolder = false, used)?.let {
+                DocumentsContract.buildDocumentUriUsingTree(treeUri, it.id)
             }
+                ?: requireNotNull(
+                    DocumentsContract.createDocument(resolver, folderUri, M3U8_MIME, "$name.m3u8"),
+                ) {
+                    "Unable to create a file for $playlist"
+                }
+        used.add(DocumentsContract.getDocumentId(fileUri))
         check(externalPlaylistManager.export(playlist, fileUri, config)) {
             "Unable to write $playlist"
         }
@@ -158,7 +170,6 @@ constructor(
             )
         PlaylistSyncRepository.appendText(resolver, fileUri, ids.toLines())
         written.add(state.toLink(playlist.uid, mmId))
-        val folderId = DocumentsContract.getDocumentId(folderUri)
         var count = 1
         val children = withContext(Dispatchers.Main) { playlistTreeRepository.childrenOf(playlist) }
         for (child in children) {
@@ -169,7 +180,13 @@ constructor(
                     child,
                     config,
                     seen,
-                    reuse && existing != null,
+                    PlaylistDocuments.findUnused(
+                        old,
+                        fileNameOf(child.name.raw),
+                        isFolder = true,
+                        used,
+                    ),
+                    used,
                     links,
                     written,
                 )
