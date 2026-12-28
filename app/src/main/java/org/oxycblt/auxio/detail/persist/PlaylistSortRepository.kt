@@ -28,6 +28,7 @@ import kotlinx.coroutines.withContext
 import org.oxycblt.auxio.list.sort.Sort
 import org.oxycblt.auxio.music.MusicRepository
 import org.oxycblt.auxio.music.auto.AutoPlaylist
+import org.oxycblt.auxio.music.smart.SmartPlaylistRepository
 import org.oxycblt.auxio.music.tree.PlaylistTreeRepository
 import org.oxycblt.musikr.Music
 import org.oxycblt.musikr.Playlist
@@ -103,6 +104,7 @@ constructor(
     private val playlistSortDao: PlaylistSortDao,
     private val musicRepository: MusicRepository,
     private val playlistTreeRepository: PlaylistTreeRepository,
+    private val smartPlaylistRepository: SmartPlaylistRepository,
 ) : PlaylistSortRepository, MusicRepository.UpdateListener {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val listeners = mutableListOf<PlaylistSortRepository.Listener>()
@@ -172,6 +174,11 @@ constructor(
 
     override fun onMusicChanges(changes: MusicRepository.Changes) {
         if (!changes.userLibrary) {
+            return
+        }
+        if (!smartPlaylistRepository.isLoaded) {
+            // The smart playlists are missing from the library, but still exist.
+            L.w("Smart playlists could not be read, keeping all sorts")
             return
         }
         // Forget the sorts of playlists that no longer exist.

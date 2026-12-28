@@ -54,6 +54,7 @@ constructor(
     suspend fun write(uri: Uri): Int? =
         try {
             smartPlaylistRepository.load()
+            check(smartPlaylistRepository.isLoaded) { "The smart playlists could not be read" }
             val saved = smartPlaylistRepository.saved
             val stream = requireNotNull(context.contentResolver.openOutputStream(uri, "wt"))
             stream.use { it.write(toText(toJson(saved)).toByteArray()) }
@@ -68,6 +69,7 @@ constructor(
     suspend fun read(uri: Uri): Plan? =
         try {
             smartPlaylistRepository.load()
+            check(smartPlaylistRepository.isLoaded) { "The smart playlists could not be read" }
             val stream = requireNotNull(context.contentResolver.openInputStream(uri))
             val text = stream.use { it.readBytes().decodeToString() }
             plan(JSONObject(text.removePrefix("\uFEFF")), smartPlaylistRepository.saved)

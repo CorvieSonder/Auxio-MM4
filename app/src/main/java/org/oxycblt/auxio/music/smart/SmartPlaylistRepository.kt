@@ -42,6 +42,12 @@ interface SmartPlaylistRepository {
     /** The saved smart playlists. Empty until [load] was called. */
     val saved: List<SavedSmartPlaylist>
 
+    /**
+     * Whether [saved] is what the database has. If this is false after [load], the database could
+     * not be read, so an empty [saved] does not mean that there are no smart playlists.
+     */
+    val isLoaded: Boolean
+
     /** Read the smart playlists from the database, if that was not done yet. */
     suspend fun load()
 
@@ -80,7 +86,10 @@ constructor(
     private val musicSettings: MusicSettings,
 ) : SmartPlaylistRepository {
     private val mutex = Mutex()
-    private var isLoaded = false
+    @Volatile
+    override var isLoaded = false
+        private set
+
     @Volatile
     override var saved = listOf<SavedSmartPlaylist>()
         private set
@@ -98,6 +107,8 @@ constructor(
 
     override suspend fun save(playlists: List<SavedSmartPlaylist>) = mutex.withLock {
         loadLocked()
+        // Otherwise this could replace playlists without knowing about them.
+        check(isLoaded) { "The smart playlists could not be read" }
         smartPlaylistDao.insert(playlists)
         val changed = playlists.mapTo(mutableSetOf()) { it.uid }
         saved = saved.filter { it.uid !in changed } + playlists
