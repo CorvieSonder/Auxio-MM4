@@ -67,22 +67,24 @@ constructor(
         val current: PlaylistState?,
         /** Whether the playlist was deleted here since the last sync; it is not recreated. */
         val deletedHere: Boolean,
+        /** Whether this has its own file. A folder without one says nothing about songs. */
+        val hasFile: Boolean,
+        /** Whether it is a library playlist on either side; its songs come from its children. */
+        val library: Boolean,
         val children: List<Item>,
     ) {
         val incomingPaths = songs.map(PlaylistSyncRepository::pathOf)
 
-        private fun changedFrom(base: PlaylistState, name: String, songs: List<String>) =
-            name != base.name || songs != base.songs
-
-        val changedHere: Boolean
-            get() =
-                base != null && current != null && changedFrom(base, current.name, current.songs)
-
-        val changedThere: Boolean
-            get() = base == null || changedFrom(base, name, incomingPaths)
+        /** What to do with the name and songs of the [target]. */
+        val outcome =
+            when {
+                current == null || library -> SyncOutcome.TAKE
+                !hasFile -> SyncOutcome.KEEP
+                else -> syncOutcomeOf(base, current, name, incomingPaths)
+            }
 
         val isConflict: Boolean
-            get() = target != null && base != null && changedHere && changedThere
+            get() = outcome == SyncOutcome.ASK
     }
 
     /** A sync waiting for the user's answers. */
@@ -202,7 +204,7 @@ constructor(
             }
             // A folder without its own file: a playlist without songs or IDs.
             val target = findTarget(PlaylistIds(), folder.name, parent)
-            return item(folder.name, listOf(), 0, PlaylistIds(), target, rest)
+            return item(folder.name, listOf(), 0, PlaylistIds(), target, false, rest)
         }
 
         private suspend fun fileItem(
@@ -221,7 +223,7 @@ constructor(
             ids.auxioId?.let { seenAuxioIds.add(it) }
             val name = importer.nameOf(imported, file)
             val (songs, missing) = importer.resolve(imported, EntryInfo.parseAll(text))
-            return item(name, songs, missing, ids, findTarget(ids, name, parent), rest)
+            return item(name, songs, missing, ids, findTarget(ids, name, parent), true, rest)
         }
 
         private suspend fun item(
@@ -230,6 +232,7 @@ constructor(
             missing: Int,
             ids: PlaylistIds,
             found: Found,
+            hasFile: Boolean,
             rest: List<PlaylistDocument>,
         ): Item {
             val target = found.playlist
@@ -246,6 +249,8 @@ constructor(
                 base,
                 current,
                 found.deletedHere,
+                hasFile,
+                ids.library || target?.let(playlistTreeRepository::isLibrary) == true,
                 children,
             )
         }
@@ -352,7 +357,7 @@ constructor(
             var name = item.name
             var paths = item.incomingPaths
             val wasLibrary = playlistTreeRepository.isLibrary(target)
-            if (item.ids.library || wasLibrary) {
+            if (item.library) {
                 // Made a library playlist in MediaMonkey: its own songs went into a child there,
                 // which comes as a child item. Stopped in MediaMonkey: it kept its songs there.
                 // Either way the songs are taken as they come.
@@ -375,8 +380,7 @@ constructor(
                         paths = PlaylistMerge.merge(base?.songs ?: listOf(), current.songs, paths)
                     }
                 }
-            } else if (!item.changedThere || (item.changedHere && base != null)) {
-                // Unchanged in MediaMonkey: keep the changes made here.
+            } else if (item.outcome == SyncOutcome.KEEP) {
                 name = current.name
                 paths = current.songs
             }
