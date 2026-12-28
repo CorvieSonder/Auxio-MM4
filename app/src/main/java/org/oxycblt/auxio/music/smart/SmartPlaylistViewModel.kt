@@ -20,13 +20,12 @@ package org.oxycblt.auxio.music.smart
 
 import android.net.Uri
 import androidx.lifecycle.ViewModel
-import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
+import org.oxycblt.auxio.util.AppScope
 import org.oxycblt.auxio.util.Event
 import org.oxycblt.auxio.util.MutableEvent
 import org.oxycblt.musikr.Music
@@ -49,9 +48,9 @@ class SmartPlaylistViewModel @Inject constructor(private val ruleFile: SmartRule
     val closeRequest: Event<Unit>
         field = MutableEvent<Unit>()
 
-    /** What an import would do, to be confirmed by the user. */
-    val importPlan: Event<SmartRuleFile.Plan>
-        field = MutableEvent<SmartRuleFile.Plan>()
+    /** What an import would do, until the user confirms or cancels it. */
+    val importPlan: StateFlow<SmartRuleFile.Plan?>
+        field = MutableStateFlow<SmartRuleFile.Plan?>(null)
 
     /** The outcome of an export or import. */
     val message: Event<Message>
@@ -75,7 +74,7 @@ class SmartPlaylistViewModel @Inject constructor(private val ruleFile: SmartRule
 
     /** Write the rules of every smart playlist to a file. */
     fun exportRules(uri: Uri) {
-        viewModelScope.launch(Dispatchers.IO) {
+        AppScope.launch {
             val count = ruleFile.write(uri)
             message.put(if (count != null) Message.Exported(count) else Message.Failed)
         }
@@ -83,15 +82,21 @@ class SmartPlaylistViewModel @Inject constructor(private val ruleFile: SmartRule
 
     /** Read a file with rules and ask the user to confirm the import. */
     fun readRules(uri: Uri) {
-        viewModelScope.launch(Dispatchers.IO) {
+        AppScope.launch {
             val plan = ruleFile.read(uri)
-            if (plan != null) importPlan.put(plan) else message.put(Message.Failed)
+            if (plan != null) importPlan.value = plan else message.put(Message.Failed)
         }
+    }
+
+    /** Drop the import that waits to be confirmed. */
+    fun cancelImport() {
+        importPlan.value = null
     }
 
     /** Do the import that was confirmed. */
     fun applyImport(plan: SmartRuleFile.Plan) {
-        viewModelScope.launch(Dispatchers.IO) {
+        importPlan.value = null
+        AppScope.launch {
             try {
                 ruleFile.apply(plan)
                 message.put(Message.Imported(plan.added.size + plan.replaced.size))

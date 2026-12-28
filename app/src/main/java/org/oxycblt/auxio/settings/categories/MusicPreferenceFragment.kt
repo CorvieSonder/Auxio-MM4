@@ -18,6 +18,7 @@
  
 package org.oxycblt.auxio.settings.categories
 
+import android.app.Dialog
 import android.os.Bundle
 import android.view.View
 import android.widget.Toast
@@ -40,6 +41,7 @@ import org.oxycblt.auxio.music.tree.PlaylistFolderViewModel
 import org.oxycblt.auxio.settings.BasePreferenceFragment
 import org.oxycblt.auxio.settings.ui.WrappedDialogPreference
 import org.oxycblt.auxio.util.collect
+import org.oxycblt.auxio.util.collectQuestion
 import org.oxycblt.auxio.util.navigateSafe
 import timber.log.Timber as L
 
@@ -73,7 +75,7 @@ class MusicPreferenceFragment : BasePreferenceFragment(R.xml.preferences_music) 
 
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         super.onViewCreated(view, savedInstanceState)
-        collect(smartModel.importPlan.flow, ::confirmSmartImport)
+        collectQuestion(smartModel.importPlan, ::confirmSmartImport)
         collect(smartModel.message.flow, ::showSmartMessage)
         collect(folderModel.message.flow) { message ->
             if (message is FolderMessage.ChangesExported || message is FolderMessage.ExportFailed) {
@@ -93,9 +95,7 @@ class MusicPreferenceFragment : BasePreferenceFragment(R.xml.preferences_music) 
         }
     }
 
-    private fun confirmSmartImport(plan: SmartRuleFile.Plan?) {
-        if (plan == null) return
-        smartModel.importPlan.consume()
+    private fun confirmSmartImport(plan: SmartRuleFile.Plan): Dialog {
         val summary = getString(R.string.lng_smart_import_plan, plan.added.size, plan.replaced.size)
         val skipped =
             if (plan.skipped.isEmpty()) ""
@@ -106,7 +106,8 @@ class MusicPreferenceFragment : BasePreferenceFragment(R.xml.preferences_music) 
         val dialog =
             MaterialAlertDialogBuilder(requireContext())
                 .setTitle(R.string.lbl_smart_import_confirm)
-                .setNegativeButton(R.string.lbl_cancel, null)
+                .setNegativeButton(R.string.lbl_cancel) { _, _ -> smartModel.cancelImport() }
+                .setOnCancelListener { smartModel.cancelImport() }
         if (plan.losses.isEmpty()) {
             dialog.setMessage(summary + skipped).setPositiveButton(R.string.lbl_import) { _, _ ->
                 smartModel.applyImport(plan)
@@ -129,7 +130,7 @@ class MusicPreferenceFragment : BasePreferenceFragment(R.xml.preferences_music) 
                     smartModel.applyImport(plan.withoutLosses())
                 }
         }
-        dialog.show()
+        return dialog.show().apply { setCanceledOnTouchOutside(false) }
     }
 
     private fun describeLoss(loss: SmartRuleFile.Loss): String {
