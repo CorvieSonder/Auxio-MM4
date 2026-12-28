@@ -40,6 +40,9 @@ class DBCache private constructor(private val readDao: CacheReadDao) : Cache {
     private var mapping: Map<Uri, CachedFileData>? = null
     private val mappingLock = Mutex()
 
+    /** Read the songs from the database again on the next access, as they were changed. */
+    internal suspend fun invalidate() = mappingLock.withLock { mapping = null }
+
     override suspend fun read(file: File): CacheResult {
         val currentMapping = mappingLock.withLock {
             mapping ?: readDao.selectAllSongs().associateBy { it.uri }.also { mapping = it }
@@ -130,6 +133,8 @@ private constructor(private val inner: DBCache, private val writeDao: CacheWrite
 
     override suspend fun cleanup(excluding: List<CachedFile>) {
         writeDao.deleteExcludingUris(excluding.mapTo(mutableSetOf()) { it.file.uri.toString() })
+        // This is the last step of a load, so the next one has to see what this one wrote.
+        inner.invalidate()
     }
 
     companion object {

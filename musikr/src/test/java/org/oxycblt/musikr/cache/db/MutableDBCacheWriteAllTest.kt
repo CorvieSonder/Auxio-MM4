@@ -26,7 +26,9 @@ import io.mockk.just
 import io.mockk.mockk
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Test
+import org.oxycblt.musikr.cache.CacheResult
 import org.oxycblt.musikr.cache.CachedFile
 import org.oxycblt.musikr.fs.File
 
@@ -93,6 +95,25 @@ class MutableDBCacheWriteAllTest {
         assertEquals(2, capturedChunks.size)
         assertEquals(500, capturedChunks[0].size)
         assertEquals(1, capturedChunks[1].size)
+    }
+
+    @Test
+    fun cleanup_nextReadSeesWrittenSongs() = runTest {
+        val file = makeCachedFiles(1).first().file
+        val written = mockk<CachedFileData>(relaxed = true)
+        val writtenUri = file.uri
+        every { written.uri } returns writtenUri
+        every { written.modifiedMs } returns 1L
+        every { written.mimeType } returns null
+        coEvery { mockReadDao.selectAllSongs() } returnsMany listOf(emptyList(), listOf(written))
+
+        assertTrue(cache.read(file) is CacheResult.Miss)
+        // Still the same load, so the database is not read again.
+        assertTrue(cache.read(file) is CacheResult.Miss)
+        cache.cleanup(emptyList())
+
+        assertTrue(cache.read(file) is CacheResult.Hit)
+        coVerify(exactly = 2) { mockReadDao.selectAllSongs() }
     }
 
     private fun makeCachedFiles(count: Int): List<CachedFile> =
