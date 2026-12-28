@@ -69,6 +69,23 @@ class PlaylistSyncRuleTest {
         assertEquals(SyncOutcome.KEEP, outcome(sent, state("P", "a", "c"), sent))
     }
 
+    /** A new playlist, of which MediaMonkey did not find the song "x". */
+    @Test
+    fun newPlaylistWithSongsNotFound() {
+        val sent = state("P", "a", "x")
+        val there = state("P", "a")
+        val base = knownBaseOf(sent, linked = false, confirmed = false)
+        assertEquals(SyncOutcome.ASK, outcome(base, sent, there))
+        assertEquals(
+            sent.songs,
+            PlaylistMerge.merge(base?.songs ?: listOf(), sent.songs, there.songs),
+        )
+        // Nothing to ask if all of them were found, or once it was removed there.
+        assertEquals(SyncOutcome.KEEP, outcome(base, sent, sent))
+        assertEquals(SyncOutcome.TAKE, outcome(knownBaseOf(sent, false, true), sent, there))
+        assertEquals(SyncOutcome.TAKE, outcome(knownBaseOf(sent, true, false), sent, there))
+    }
+
     private val sd = "/storage/1234-ABCD/x.mp3"
 
     private fun export(

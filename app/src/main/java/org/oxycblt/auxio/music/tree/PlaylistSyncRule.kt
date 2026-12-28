@@ -51,6 +51,21 @@ fun syncOutcomeOf(
         else -> SyncOutcome.ASK
     }
 
+/**
+ * The state to compare the name and songs of a playlist with in a sync.
+ *
+ * A new playlist is saved with its own state when it is exported. MediaMonkey may not have found
+ * all of its songs, and does not confirm the playlist then. Those songs would look like ones that
+ * were removed there, so the saved state does not count yet.
+ *
+ * @param base The state that was saved for the playlist, or null if there is none.
+ * @param linked Whether a sync has already found the playlist in MediaMonkey.
+ * @param confirmed Whether MediaMonkey confirmed the change that was last sent.
+ */
+fun knownBaseOf(base: PlaylistState?, linked: Boolean, confirmed: Boolean) = base.takeIf {
+    linked || confirmed
+}
+
 /** What "Export playlist changes" does with a playlist. */
 enum class ExportChoice {
     /** MediaMonkey has this state already. */

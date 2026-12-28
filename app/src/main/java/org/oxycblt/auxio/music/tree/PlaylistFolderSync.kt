@@ -73,6 +73,8 @@ constructor(
          * playlist was never synced.
          */
         val base: PlaylistState?,
+        /** The [base] to compare names and songs with, see [knownBaseOf]. */
+        val knownBase: PlaylistState?,
         /** Whether MediaMonkey confirmed that it applied the change that was last sent. */
         val confirmed: Boolean,
         /** The playlist's current state here. */
@@ -92,7 +94,7 @@ constructor(
             when {
                 current == null || library -> SyncOutcome.TAKE
                 !hasFile -> SyncOutcome.KEEP
-                else -> syncOutcomeOf(base, current, name, incomingPaths)
+                else -> syncOutcomeOf(knownBase, current, name, incomingPaths)
             }
 
         val isConflict: Boolean
@@ -304,7 +306,11 @@ constructor(
             val confirmed = change != null && change.changeId == ids.appliedId
             val lastSent = change?.let(PlaylistState::of)
             // Once applied, what was sent is the last state that both sides had.
-            val base = if (confirmed) lastSent else link
+            val base =
+                (if (confirmed) lastSent else link)?.let {
+                    it.copy(songs = it.songs.filter { path -> path in pathsHere })
+                }
+            val linked = target != null && links[target.uid]?.mmId != null
             val had = link?.songs.orEmpty() + lastSent?.songs.orEmpty()
             val paths =
                 pathsOf(
@@ -325,7 +331,8 @@ constructor(
                 entries.count { it.second == null },
                 ids,
                 target,
-                base?.let { it.copy(songs = it.songs.filter { path -> path in pathsHere }) },
+                base,
+                knownBaseOf(base, linked, confirmed),
                 confirmed,
                 current,
                 found.deletedHere,
@@ -488,9 +495,10 @@ constructor(
                         paths = current.songs
                     }
                     ConflictChoice.MERGE -> {
-                        val nameChangedThere = base != null && item.name != base.name
+                        val known = item.knownBase
+                        val nameChangedThere = known != null && item.name != known.name
                         name = if (nameChangedThere) item.name else current.name
-                        paths = PlaylistMerge.merge(base?.songs ?: listOf(), current.songs, paths)
+                        paths = PlaylistMerge.merge(known?.songs ?: listOf(), current.songs, paths)
                     }
                 }
             } else if (item.outcome == SyncOutcome.KEEP) {
