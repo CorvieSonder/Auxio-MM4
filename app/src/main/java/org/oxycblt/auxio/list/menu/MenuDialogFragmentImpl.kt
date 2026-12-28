@@ -330,7 +330,7 @@ class PlaylistMenuDialogFragment : MenuDialogFragment<Menu.ForPlaylist>() {
                     R.id.action_playlist_add,
                     R.id.action_export,
                     R.id.action_share,
-                )
+                ),
             )
         }
         return disabled
@@ -354,7 +354,7 @@ class PlaylistMenuDialogFragment : MenuDialogFragment<Menu.ForPlaylist>() {
         } else {
             val hidden =
                 mutableSetOf(
-                    if (treeModel.isPinned(menu.playlist)) R.id.action_pin else R.id.action_unpin
+                    if (treeModel.isPinned(menu.playlist)) R.id.action_pin else R.id.action_unpin,
                 )
             when {
                 treeModel.isLibrary(menu.playlist) -> {
@@ -413,7 +413,7 @@ class PlaylistMenuDialogFragment : MenuDialogFragment<Menu.ForPlaylist>() {
             R.id.action_import_folder -> folderModel.requestImport(menu.playlist)
             R.id.action_export -> musicModel.exportPlaylist(menu.playlist)
             R.id.action_delete -> musicModel.deletePlaylist(menu.playlist)
-            R.id.action_share -> requireContext().share(menu.playlist)
+            R.id.action_share -> requireContext().share(detailModel.songsOf(menu.playlist))
             else -> error("Unexpected menu item $item")
         }
     }

@@ -236,7 +236,9 @@ constructor(
         if (uri != null && config != null) {
             L.d("Exporting playlist to $uri")
             viewModelScope.launch(Dispatchers.IO) {
-                if (externalPlaylistManager.export(playlist, uri, config)) {
+                // A library playlist has no songs of its own, so write the ones it shows.
+                val songs = playlistTreeRepository.songsOf(playlist)
+                if (externalPlaylistManager.export(playlist, uri, config, songs)) {
                     playlistMessage.put(PlaylistMessage.ExportSuccess)
                 } else {
                     playlistMessage.put(PlaylistMessage.ExportFailed)

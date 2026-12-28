@@ -21,6 +21,7 @@ package org.oxycblt.musikr.playlist
 import android.content.Context
 import android.net.Uri
 import org.oxycblt.musikr.Playlist
+import org.oxycblt.musikr.Song
 import org.oxycblt.musikr.fs.Components
 import org.oxycblt.musikr.fs.Path
 import org.oxycblt.musikr.fs.Volume
@@ -51,9 +52,15 @@ interface ExternalPlaylistManager {
      * @param playlist The playlist to export.
      * @param uri The [Uri] to export the playlist to.
      * @param config The configuration to use when exporting the playlist.
+     * @param songs The songs to write, if they are not the playlist's own.
      * @return True if the playlist was successfully exported, false otherwise.
      */
-    suspend fun export(playlist: Playlist, uri: Uri, config: ExportConfig): Boolean
+    suspend fun export(
+        playlist: Playlist,
+        uri: Uri,
+        config: ExportConfig,
+        songs: Collection<Song> = playlist.songs,
+    ): Boolean
 
     companion object {
         fun from(context: Context): ExternalPlaylistManager =
@@ -120,7 +127,12 @@ private class ExternalPlaylistManagerImpl(
         }
     }
 
-    override suspend fun export(playlist: Playlist, uri: Uri, config: ExportConfig): Boolean {
+    override suspend fun export(
+        playlist: Playlist,
+        uri: Uri,
+        config: ExportConfig,
+        songs: Collection<Song>,
+    ): Boolean {
         val filePath =
             documentPathFactory.unpackDocumentUri(uri)
                 ?: Path(Volume.ThirdParty(uri), Components.root())
@@ -131,9 +143,11 @@ private class ExternalPlaylistManagerImpl(
                 filePath.directory
             }
         return try {
-            val outputStream = context.contentResolverSafe.openOutputStream(uri) ?: return false
+            // Empty the file first, as a longer one would keep its old end.
+            val outputStream =
+                context.contentResolverSafe.openOutputStream(uri, "wt") ?: return false
             outputStream.use {
-                m3u.write(playlist, it, workingDirectory, config)
+                m3u.write(playlist, songs, it, workingDirectory, config)
                 true
             }
         } catch (e: Exception) {

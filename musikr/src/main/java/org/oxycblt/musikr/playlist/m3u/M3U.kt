@@ -25,6 +25,7 @@ import java.io.InputStream
 import java.io.InputStreamReader
 import java.io.OutputStream
 import org.oxycblt.musikr.Playlist
+import org.oxycblt.musikr.Song
 import org.oxycblt.musikr.fs.Components
 import org.oxycblt.musikr.fs.Path
 import org.oxycblt.musikr.fs.Volume
@@ -57,6 +58,7 @@ abstract class M3U {
      * Writes the given [playlist] to the given [outputStream] in the M3U format,.
      *
      * @param playlist The playlist to write.
+     * @param songs The songs to write, as some playlists show the songs of others.
      * @param outputStream The stream to write the M3U file to.
      * @param workingDirectory The directory that the M3U file is contained in. This is used to
      *   create relative paths to where the M3U file is assumed to be stored.
@@ -64,6 +66,7 @@ abstract class M3U {
      */
     internal abstract fun write(
         playlist: Playlist,
+        songs: Collection<Song>,
         outputStream: OutputStream,
         workingDirectory: Path,
         config: ExportConfig,
@@ -176,6 +179,7 @@ private class M3UImpl(private val volumeManager: VolumeManager) : M3U() {
 
     override fun write(
         playlist: Playlist,
+        songs: Collection<Song>,
         outputStream: OutputStream,
         workingDirectory: Path,
         config: ExportConfig,
@@ -186,7 +190,7 @@ private class M3UImpl(private val volumeManager: VolumeManager) : M3U() {
         writer.writeLine("#EXTM3U")
         writer.writeLine("#EXTENC:UTF-8")
         writer.writeLine("#PLAYLIST:${playlist.name.raw}")
-        for (song in playlist.songs) {
+        for (song in songs) {
             writer.writeLine("#EXTINF:${song.durationMs},${song.name.raw}")
             val albumName = song.album.name
             if (albumName is Name.Known) {
