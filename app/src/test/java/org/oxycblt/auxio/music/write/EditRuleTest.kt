@@ -155,8 +155,12 @@ class EditRuleTest {
         assertEquals(EditCheck(emptyList(), emptyList(), 0), result)
     }
 
-    private fun editOf(existing: TagEditState?, change: TagValue?, writable: Boolean = true) =
-        editOf(uid, existing, change, file = happy, writable = writable, nowMs = 20)
+    private fun editOf(
+        existing: TagEditState?,
+        change: TagValue?,
+        writable: Boolean = true,
+        file: TagValue = happy,
+    ) = editOf(uid, existing, change, file, writable, nowMs = 20)
 
     @Test
     fun edit_new() {
@@ -174,7 +178,7 @@ class EditRuleTest {
     @Test
     fun edit_undoneAfterWriting() {
         val written = edit(calm, setOf(happy), written = true, writtenFileMs = 15)
-        val undone = edit(happy, setOf(happy), writtenFileMs = 15, changedMs = 20)
+        val undone = edit(happy, setOf(happy, calm), writtenFileMs = 15, changedMs = 20)
         assertEquals(undone, editOf(written, happy))
         assertEquals(undone, editOf(written, null))
         // Once the file was read with it, it is not needed anymore.
@@ -186,8 +190,51 @@ class EditRuleTest {
     @Test
     fun edit_secondKeepsOldValue() {
         val written = edit(calm, setOf(happy), written = true, writtenFileMs = 15)
-        val second = edit(sad, setOf(happy), writtenFileMs = 15, changedMs = 20)
+        val second = edit(sad, setOf(happy, calm), writtenFileMs = 15, changedMs = 20)
         assertEquals(second, editOf(written, sad))
+        // Going back skips the values given in the app.
+        assertEquals(happy, editOf(second, null)?.value)
+        assertEquals(happy, editOf(second, null, file = calm)?.value)
+    }
+
+    @Test
+    fun edit_secondSurvivesOtherChangeOfFile() {
+        // Calm was written, and another program changed another tag before Sad could be.
+        val written = edit(calm, setOf(happy), written = true, writtenFileMs = 15)
+        val second = requireNotNull(editOf(written, sad, file = calm))
+        val result = check(second, "Calm")
+        assertEquals(emptyList<TagEditState>(), result.removed)
+        assertEquals(true, result.unwritten)
+    }
+
+    @Test
+    fun edit_secondSurvivesSameValueInFile() {
+        // Never written by the app, but another program gave the file the same value.
+        val first = edit(calm, setOf(happy), written = true)
+        val second = requireNotNull(editOf(first, sad, file = calm))
+        assertEquals(setOf(calm), second.before)
+        assertEquals(emptyList<TagEditState>(), check(second, "Calm").removed)
+        // Once Sad is written, going back leads to the last value of the other program.
+        val written = second.copy(written = true, writtenFileMs = 30)
+        assertEquals(calm, editOf(written, null)?.value)
+    }
+
+    @Test
+    fun check_acceptsEarlierEditFromOtherProgram() {
+        // Calm and then Sad were written, and another program went back to Calm after that.
+        val written = edit(sad, setOf(happy, calm), written = true, writtenFileMs = 40)
+        assertEquals(1, check(written, "Calm").fileWins)
+        assertEquals(0, check(written, "Happy").fileWins)
+    }
+
+    @Test
+    fun check_goesBackToValueFoundWhileLoading() {
+        // Another program changed Happy to Sad, but the app had not read that yet.
+        val new = edit(calm, setOf(happy), changedMs = 120)
+        assertEquals(sad, check(new, "Sad").changed.single().before?.first())
+        // This one is only the earlier edit.
+        val second = edit(sad, setOf(happy, calm), writtenFileMs = 40, changedMs = 120)
+        assertEquals(EditCheck(emptyList(), emptyList(), 0, true), check(second, "Calm"))
     }
 
     @Test

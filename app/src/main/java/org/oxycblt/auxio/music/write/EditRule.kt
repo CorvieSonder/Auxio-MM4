@@ -32,8 +32,9 @@ typealias TagValue = Set<String>
  *
  * @param uid The song.
  * @param value The value given in the app.
- * @param before The values the file had before the edit, the one shown at that time first. Null if
- *   they are not known, as for edits made before they were remembered.
+ * @param before The values the file may hold before the edit is written. The first one is the last
+ *   that did not come from the app. The others only count until the edit is written, such as an
+ *   earlier edit. Null if they are not known, as for edits made before they were remembered.
  * @param written Whether nothing is left to write.
  * @param writtenFileMs The date that the file had after the app last wrote to it, or tried to if
  *   the format cannot be written. Null if it never did.
@@ -121,12 +122,12 @@ fun checkEdits(
     for (edit in edits) {
         val songFiles = files[edit.uid] ?: continue
         val copies = songFiles.map(valueOf)
-        // An edit made while the files were read is newer than anything found in them.
-        val before =
-            if (edit.changedMs >= loadStartMs) edit.before?.plus(copies - setOf(edit.value))
-            else edit.before
         val untouched =
             edit.writtenFileMs != null && edit.writtenFileMs == songFiles.first().modifiedMs
+        // An edit made while the files were read is newer than anything found in them.
+        val before =
+            if (edit.changedMs >= loadStartMs) beforeWithCopies(edit, copies, untouched)
+            else knownBefore(edit)
         val new =
             when (outcomeOf(edit.value, before, copies, untouched)) {
                 EditOutcome.DONE -> edit.copy(before = before, written = true)
@@ -149,11 +150,32 @@ fun checkEdits(
 }
 
 /**
+ * Get the values of [TagEditState.before] that still count. Once the edit is written, finding one
+ * of the others means that another program went back to it.
+ */
+private fun knownBefore(edit: TagEditState) =
+    if (edit.written) edit.before?.take(1)?.toSet() else edit.before
+
+/** Add what was read from the files to the values that an edit made in the meantime replaces. */
+private fun beforeWithCopies(
+    edit: TagEditState,
+    copies: List<TagValue>,
+    untouched: Boolean,
+): Set<TagValue>? {
+    val before = edit.before ?: return null
+    val found = copies.toSet() - setOf(edit.value)
+    val shown = copies.first()
+    // A new value from another program is the one to go back to, so it has to be first.
+    val isNew = !untouched && shown != edit.value && shown !in before
+    return if (isNew) found + before else before + found
+}
+
+/**
  * Get what to store when the user edits a tag.
  *
  * @param uid The song.
  * @param existing The stored edit of this tag, if there is one.
- * @param change The new value, or null to go back to the one in the file.
+ * @param change The new value, or null to go back to the last one that did not come from the app.
  * @param file The value in the file, as of the last time it was read.
  * @param writable Whether the app can write into files of this format.
  * @param nowMs The current time.
@@ -170,12 +192,18 @@ fun editOf(
     if (existing?.writtenFileMs == null || !writable) {
         // The file was never changed, so it still holds its own value.
         if (change == null || change == file) return null
-        val before = if (existing != null) existing.before else setOf(file)
+        val before = if (existing != null && existing.before == null) null else setOf(file)
         return TagEditState(uid, change, before, false, existing?.writtenFileMs, nowMs)
     }
     // An earlier edit is in the file, so going back has to be written too.
-    val value = change ?: existing.before?.firstOrNull() ?: return null
-    return existing.copy(value = value, written = false, changedMs = nowMs)
+    val original = existing.before?.firstOrNull()
+    val value = change ?: original ?: return null
+    // Until the new edit is written, the file still holds the earlier one.
+    val before =
+        knownBefore(existing)?.plus(setOf(existing.value, file))?.filterTo(mutableSetOf()) {
+            it == original || it != value
+        }
+    return existing.copy(value = value, before = before, written = false, changedMs = nowMs)
 }
 
 /** Get the comparable form of moods or genres, no matter how the file splits or orders them. */
