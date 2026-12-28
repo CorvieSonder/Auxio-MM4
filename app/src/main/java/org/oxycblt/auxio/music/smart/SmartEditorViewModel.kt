@@ -23,15 +23,17 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
-import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
-import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import org.oxycblt.auxio.music.MusicRepository
 import org.oxycblt.auxio.music.tree.PlaylistTreeRepository
+import org.oxycblt.auxio.util.AppScope
+import org.oxycblt.auxio.util.Event
+import org.oxycblt.auxio.util.MutableEvent
 import org.oxycblt.musikr.Music
 import org.oxycblt.musikr.tag.Name
 import timber.log.Timber as L
@@ -58,6 +60,14 @@ constructor(
     /** The amount of songs that match [rules], or null while it is not known. */
     val songCount: StateFlow<Int?>
         field = MutableStateFlow<Int?>(null)
+
+    /** Whether the playlist is being saved. */
+    val isSaving: StateFlow<Boolean>
+        field = MutableStateFlow(false)
+
+    /** Whether the last [save] worked. */
+    val saveResult: Event<Boolean>
+        field = MutableEvent<Boolean>()
 
     /** The name as it is now. */
     var name: String = ""
@@ -103,19 +113,25 @@ constructor(
         if (keptRules != null) {
             // The system had closed the app in the meantime. The playlists may not be loaded again
             // yet, so do not rely on them.
-            original = savedState.get<String>(KEY_ORIGINAL_NAME).orEmpty() to keptRules
+            setOriginal(savedState.get<String>(KEY_ORIGINAL_NAME).orEmpty(), keptRules)
         } else if (playlistUid != null) {
             val saved = smartPlaylistRepository.saved.find { it.uid == playlistUid } ?: return false
-            original = saved.name to (SmartRuleJson.read(saved.rules) ?: return false)
+            setOriginal(saved.name, SmartRuleJson.read(saved.rules) ?: return false)
+        } else {
+            setOriginal("", EMPTY)
         }
-        savedState[KEY_ORIGINAL_NAME] = original.first
-        savedState[KEY_ORIGINAL_RULES] = SmartRuleJson.write(original.second).toString()
         isStarted = true
         uid = playlistUid
         // Continue with the unsaved changes, if there are any.
         name = savedState[KEY_NAME] ?: original.first
         update(savedState.get<String>(KEY_RULES)?.let(SmartRuleJson::read) ?: original.second)
         return true
+    }
+
+    private fun setOriginal(name: String, rules: SmartRule.Group) {
+        original = name to rules
+        savedState[KEY_ORIGINAL_NAME] = name
+        savedState[KEY_ORIGINAL_RULES] = SmartRuleJson.write(rules).toString()
     }
 
     /** Whether there is something to lose when the editor is closed. */
@@ -134,26 +150,40 @@ constructor(
     /** Whether there is a rule in effect. Without one, the playlist would always be empty. */
     fun canSave() = rules.value.hasEffect
 
-    /** Save the playlist. */
+    /** Save the playlist. The outcome goes to [saveResult]. */
     fun save() {
+        if (isSaving.value) return
+        isSaving.value = true
         val uid = uid ?: SmartPlaylistRepository.newUid()
         val name = name.trim()
-        val rules = SmartRuleJson.write(rules.value).toString()
-        original = name to this.rules.value
-        // Has to finish even though the editor is closed right after this.
-        SAVE_SCOPE.launch {
-            try {
-                smartPlaylistRepository.load()
-                val mmId = smartPlaylistRepository.saved.find { it.uid == uid }?.mmId
-                musicRepository.saveSmartPlaylists(
-                    listOf(SavedSmartPlaylist(uid, name, rules, mmId)),
-                )
-            } catch (e: Exception) {
-                L.e("Unable to save the smart playlist")
-                L.e(e.stackTraceToString())
+        val rules = rules.value
+        // Has to finish even if the app is closed right after this.
+        AppScope.launch {
+            val isSaved = write(uid, name, rules)
+            withContext(Dispatchers.Main) {
+                if (isSaved) {
+                    this@SmartEditorViewModel.uid = uid
+                    setOriginal(name, rules)
+                }
+                isSaving.value = false
+                saveResult.put(isSaved)
             }
         }
     }
+
+    private suspend fun write(uid: Music.UID, name: String, rules: SmartRule.Group) =
+        try {
+            smartPlaylistRepository.load()
+            check(smartPlaylistRepository.isLoaded) { "The smart playlists could not be read" }
+            val mmId = smartPlaylistRepository.saved.find { it.uid == uid }?.mmId
+            val text = SmartRuleJson.write(rules).toString()
+            musicRepository.saveSmartPlaylists(listOf(SavedSmartPlaylist(uid, name, text, mmId)))
+            true
+        } catch (e: Exception) {
+            L.e("Unable to save the smart playlist")
+            L.e(e.stackTraceToString())
+            false
+        }
 
     /** Switch the group at [path] between matching all and any of its rules. */
     fun toggleMode(path: List<Int>) =
@@ -266,7 +296,6 @@ constructor(
         const val KEY_ORIGINAL_NAME = "originalName"
         const val KEY_ORIGINAL_RULES = "originalRules"
         const val KEY_EDIT_PATH = "editPath"
-        val SAVE_SCOPE = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     }
 }
 

@@ -275,6 +275,7 @@
     <string name="desc_smart_rule_menu">Options for %s</string>
     <string name="lng_smart_no_rules">Add a condition to choose songs</string>
     <string name="lng_smart_saved">Smart playlist saved</string>
+    <string name="err_smart_not_saved">Unable to save the smart playlist</string>
     <string name="err_smart_no_name">Enter a name</string>
     <string name="err_smart_name_taken">There already is a playlist with this name</string>
     <string name="err_smart_rules_unreadable">These rules were made by a newer version and cannot be edited</string>

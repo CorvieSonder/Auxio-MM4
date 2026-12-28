@@ -105,6 +105,10 @@ class SmartEditorFragment :
             }
         }
         collectImmediately(editorModel.songCount, editorModel.rules, ::updateCount)
+        collectImmediately(editorModel.isSaving) {
+            requireBinding().smartToolbar.menu.findItem(R.id.action_save).isEnabled = !it
+        }
+        collect(editorModel.saveResult.flow, ::handleSaveResult)
     }
 
     override fun onDestroyBinding(binding: FragmentSmartEditorBinding) {
@@ -176,15 +180,26 @@ class SmartEditorFragment :
             editorModel.isNameTaken() ->
                 binding.smartNameLayout.error = getString(R.string.err_smart_name_taken)
             !editorModel.canSave() -> requireContext().showToast(R.string.lng_smart_no_rules)
-            else -> {
-                editorModel.save()
-                requireContext().showToast(R.string.lng_smart_saved)
-                findNavController().navigateUp()
-            }
+            else -> editorModel.save()
         }
     }
 
+    private fun handleSaveResult(isSaved: Boolean?) {
+        if (isSaved == null) return
+        editorModel.saveResult.consume()
+        if (!isSaved) {
+            requireContext().showToast(R.string.err_smart_not_saved)
+            return
+        }
+        requireContext().showToast(R.string.lng_smart_saved)
+        smartModel.setEditorHasChanges(editorModel.hasChanges())
+        // Saving can take a moment, so there may be new changes by now.
+        if (!editorModel.hasChanges()) findNavController().navigateUp()
+    }
+
     private fun close() {
+        // The editor closes by itself once that is done.
+        if (editorModel.isSaving.value) return
         if (!editorModel.hasChanges()) {
             findNavController().navigateUp()
             return
