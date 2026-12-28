@@ -32,6 +32,7 @@ import kotlinx.coroutines.launch
 import org.oxycblt.auxio.R
 import org.oxycblt.auxio.list.ListSettings
 import org.oxycblt.auxio.music.write.NameChange
+import org.oxycblt.auxio.util.AppScope
 import org.oxycblt.auxio.util.Event
 import org.oxycblt.auxio.util.MutableEvent
 import org.oxycblt.musikr.Album
@@ -137,7 +138,7 @@ constructor(
     fun editMoods(songs: List<Song>, change: NameChange?) {
         if (songs.isEmpty() || change?.isEmpty == true) return
         L.d("Editing moods of ${songs.size} songs")
-        viewModelScope.launch(Dispatchers.IO) { musicRepository.editMoods(songs, change) }
+        AppScope.launch { musicRepository.editMoods(songs, change) }
     }
 
     /**
@@ -150,7 +151,7 @@ constructor(
     fun editGenres(songs: List<Song>, change: NameChange?) {
         if (songs.isEmpty() || change?.isEmpty == true) return
         L.d("Editing genres of ${songs.size} songs")
-        viewModelScope.launch(Dispatchers.IO) { musicRepository.editGenres(songs, change) }
+        AppScope.launch { musicRepository.editGenres(songs, change) }
     }
 
     fun createPlaylist(
