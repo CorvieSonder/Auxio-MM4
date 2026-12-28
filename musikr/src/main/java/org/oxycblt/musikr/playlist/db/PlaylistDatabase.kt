@@ -217,6 +217,18 @@ internal abstract class PlaylistDao {
     }
 
     /** Internal, do not use. */
+    /** Replace songs in every playlist, keeping their places. Keys are the old songs. */
+    @Transaction
+    open suspend fun moveSongs(moves: Map<Music.UID, Music.UID>) {
+        insertSongs(moves.values.distinct().map { PlaylistSong(it) })
+        for ((old, new) in moves) {
+            moveRefs(old, new)
+        }
+    }
+
+    @Query("UPDATE PlaylistSongCrossRef SET songUid = :new WHERE songUid = :old")
+    abstract suspend fun moveRefs(old: Music.UID, new: Music.UID)
+
     @Query("SELECT songUid FROM PlaylistSongCrossRef WHERE playlistUid = :playlistUid ORDER BY id")
     abstract suspend fun readRefs(playlistUid: Music.UID): List<Music.UID>
 

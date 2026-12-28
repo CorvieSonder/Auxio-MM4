@@ -115,6 +115,25 @@ interface Library {
 }
 
 /**
+ * An audio file as it was read, before any overrides.
+ *
+ * @param uid the [Music.UID] of the song in this file
+ * @param path the location of the file
+ * @param modifiedMs when the file was last changed
+ * @param durationMs the length of the song
+ * @param extras the additional tags, see [Song.extras]
+ * @param genres the genres before they were split with the separators of the user
+ */
+data class SongFile(
+    val uid: Music.UID,
+    val path: Path,
+    val modifiedMs: Long,
+    val durationMs: Long,
+    val extras: Map<String, List<String>>,
+    val genres: List<String>,
+)
+
+/**
  * A mutable extension of [Library].
  *
  * Operations here will cause side-effects within the [Config] used when this library was loaded.
@@ -123,6 +142,14 @@ interface Library {
  * state handling.
  */
 interface MutableLibrary : Library {
+    /**
+     * Every file that was read, before any overrides.
+     *
+     * @return the files of each song, by song [Music.UID]. Usually one, or several if there are
+     *   copies with the same tags. The one that is shown as the [Song] comes first.
+     */
+    fun files(): Map<Music.UID, List<SongFile>>
+
     /**
      * The tags of a [Song] exactly as they were read from its file, before any mood overrides.
      *
@@ -160,6 +187,14 @@ interface MutableLibrary : Library {
      * @return a new [MutableLibrary] with the playlists as they are stored now
      */
     suspend fun withStoredPlaylists(): MutableLibrary
+
+    /**
+     * Point the stored playlists to the new [Music.UID]s of songs whose tags have changed.
+     *
+     * @param moves the new [Music.UID] of each song, by its old one
+     * @return a new [MutableLibrary] with the playlists as they are stored now
+     */
+    suspend fun withMovedSongs(moves: Map<Music.UID, Music.UID>): MutableLibrary
 
     /**
      * Create a new [Playlist] with the given name and songs.

@@ -30,6 +30,8 @@ abstract class StoredPlaylists {
 
     internal abstract suspend fun read(): List<PlaylistFile>
 
+    internal abstract suspend fun moveSongs(moves: Map<Music.UID, Music.UID>)
+
     companion object {
         fun from(context: Context): StoredPlaylists =
             StoredPlaylistsImpl(PlaylistDatabase.from(context).playlistDao())
@@ -42,6 +44,8 @@ private class StoredPlaylistsImpl(private val playlistDao: PlaylistDao) : Stored
         playlistDao.insertPlaylist(RawPlaylist(info, songs.map { PlaylistSong(it.uid) }))
         return StoredPlaylistHandle(info, playlistDao)
     }
+
+    override suspend fun moveSongs(moves: Map<Music.UID, Music.UID>) = playlistDao.moveSongs(moves)
 
     override suspend fun read() =
         playlistDao.readRawPlaylists().map {

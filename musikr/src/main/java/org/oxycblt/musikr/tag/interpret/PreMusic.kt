@@ -53,6 +53,7 @@ internal data class PreSong(
     val addedMs: Long,
     val cover: Cover?,
     val extras: Map<String, List<String>>,
+    val unsplitGenres: List<String>,
     val preAlbum: PreAlbum,
     val preArtists: List<PreArtist>,
     val preGenres: List<PreGenre>,

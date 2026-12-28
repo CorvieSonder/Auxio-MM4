@@ -22,6 +22,7 @@ import org.oxycblt.musikr.Music
 import org.oxycblt.musikr.MutableLibrary
 import org.oxycblt.musikr.Playlist
 import org.oxycblt.musikr.Song
+import org.oxycblt.musikr.SongFile
 import org.oxycblt.musikr.fs.Path
 import org.oxycblt.musikr.graph.MusicGraph
 import org.oxycblt.musikr.playlist.SongPointer
@@ -73,7 +74,24 @@ internal data class LibraryImpl(
 
     override fun findPlaylistByName(name: String) = playlists.find { it.name.raw == name }
 
-    private val fileSongMap by lazy { moodContext.preSongs.associateBy { it.v363Uid } }
+    // With several files of the same song, the graph shows the first one.
+    private val fileSongMap by lazy {
+        moodContext.preSongs.asReversed().associateBy { it.v363Uid }
+    }
+
+    override fun files() =
+        moodContext.preSongs
+            .map {
+                SongFile(
+                    uid = it.v363Uid,
+                    path = it.path,
+                    modifiedMs = it.modifiedMs,
+                    durationMs = it.durationMs,
+                    extras = it.extras,
+                    genres = it.unsplitGenres,
+                )
+            }
+            .groupBy { it.uid }
 
     override fun fileExtrasOf(song: Song) = fileSongMap[song.uid]?.extras ?: song.extras
 
@@ -121,6 +139,11 @@ internal data class LibraryImpl(
                 PlaylistImpl(NewPlaylistCore(playlistInterpreter.interpret(file), songs))
             }
         return copy(playlists = stored)
+    }
+
+    override suspend fun withMovedSongs(moves: Map<Music.UID, Music.UID>): MutableLibrary {
+        storedPlaylists.moveSongs(moves)
+        return withStoredPlaylists()
     }
 
     override suspend fun createPlaylist(name: String, songs: List<Song>): MutableLibrary {

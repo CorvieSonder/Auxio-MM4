@@ -157,6 +157,7 @@ private class TagInterpreterImpl(private val interpretation: Interpretation) : T
             preMoods = makePreMoods(song.tags, interpretation),
             cover = song.cover,
             extras = song.tags.extras,
+            unsplitGenres = song.tags.genreNames.parseId3GenreNames() ?: song.tags.genreNames,
         )
     }
 

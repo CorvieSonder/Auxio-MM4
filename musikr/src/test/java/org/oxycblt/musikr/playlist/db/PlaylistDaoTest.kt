@@ -67,4 +67,24 @@ class PlaylistDaoTest {
         val read = dao.readRawPlaylists().first { it.playlistInfo.playlistUid == playlist }
         assertEquals(listOf(a, b, c, a), read.songs.map { it.songUid })
     }
+
+    @Test
+    fun moveSongs_keepsPlaces() = runTest {
+        val playlist = Music.UID.auxio(Music.UID.Item.PLAYLIST)
+        val other = Music.UID.auxio(Music.UID.Item.PLAYLIST)
+        val (a, b, c, new) = List(4) { Music.UID.auxio(Music.UID.Item.SONG) }
+        dao.insertPlaylist(
+            RawPlaylist(PlaylistInfo(playlist, "1"), listOf(a, b, a, c).map { PlaylistSong(it) }),
+        )
+        dao.insertPlaylist(RawPlaylist(PlaylistInfo(other, "2"), listOf(PlaylistSong(b))))
+
+        dao.moveSongs(mapOf(a to new))
+        // Repeating it, as after an interrupted load, changes nothing.
+        dao.moveSongs(mapOf(a to new))
+
+        assertEquals(listOf(new, b, new, c), dao.readRefs(playlist))
+        assertEquals(listOf(b), dao.readRefs(other))
+        val read = dao.readRawPlaylists().first { it.playlistInfo.playlistUid == playlist }
+        assertEquals(listOf(new, b, new, c), read.songs.map { it.songUid })
+    }
 }
