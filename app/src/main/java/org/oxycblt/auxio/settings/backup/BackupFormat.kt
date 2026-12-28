@@ -144,6 +144,33 @@ object BackupFormat {
     }
 
     /**
+     * Read the values of a preference file from what [prefsToJson] made. Values with a type that
+     * this version does not know are left out.
+     *
+     * @throws org.json.JSONException If a value does not match its type.
+     */
+    fun prefValues(json: JSONObject): Map<String, Any> {
+        val values = mutableMapOf<String, Any>()
+        for (key in json.keys()) {
+            val entry = json.optJSONObject(key) ?: continue
+            values[key] =
+                when (entry.optString("type")) {
+                    "boolean" -> entry.getBoolean("value")
+                    "int" -> entry.getInt("value")
+                    "long" -> entry.getLong("value")
+                    "float" -> entry.getDouble("value").toFloat()
+                    "string" -> entry.getString("value")
+                    "set" -> {
+                        val array = entry.getJSONArray("value")
+                        (0 until array.length()).map(array::getString).toSet()
+                    }
+                    else -> continue
+                }
+        }
+        return values
+    }
+
+    /**
      * Replace the contents of [prefs] with [json]. Folder values already in [prefs] are kept, since
      * the backup cannot carry their permissions.
      */
@@ -152,21 +179,17 @@ object BackupFormat {
         for ((key, value) in prefs.all) {
             if (!isFolderValue(value)) editor.remove(key)
         }
-        for (key in json.keys()) {
-            val entry = json.optJSONObject(key) ?: continue
-            when (entry.optString("type")) {
-                "boolean" -> editor.putBoolean(key, entry.getBoolean("value"))
-                "int" -> editor.putInt(key, entry.getInt("value"))
-                "long" -> editor.putLong(key, entry.getLong("value"))
-                "float" -> editor.putFloat(key, entry.getDouble("value").toFloat())
-                "string" -> editor.putString(key, entry.getString("value"))
-                "set" -> {
-                    val array = entry.getJSONArray("value")
-                    editor.putStringSet(key, (0 until array.length()).map(array::getString).toSet())
-                }
+        for ((key, value) in prefValues(json)) {
+            when (value) {
+                is Boolean -> editor.putBoolean(key, value)
+                is Int -> editor.putInt(key, value)
+                is Long -> editor.putLong(key, value)
+                is Float -> editor.putFloat(key, value)
+                is String -> editor.putString(key, value)
+                is Set<*> -> editor.putStringSet(key, value.filterIsInstance<String>().toSet())
             }
         }
-        editor.commit()
+        check(editor.commit()) { "Unable to save preferences" }
     }
 
     private fun typed(type: String, value: Any) = JSONObject().put("type", type).put("value", value)

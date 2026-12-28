@@ -20,6 +20,7 @@ package org.oxycblt.auxio
 
 import android.app.Application
 import android.content.Intent
+import android.widget.Toast
 import androidx.core.content.pm.ShortcutInfoCompat
 import androidx.core.content.pm.ShortcutManagerCompat
 import androidx.core.graphics.drawable.IconCompat
@@ -47,8 +48,11 @@ class Auxio : Application() {
 
     override fun onCreate() {
         // Must run before Hilt creates anything that opens a database or reads a setting.
-        BackupRestorer.applyPending(this)
+        val isRestored = BackupRestorer.applyPending(this)
         super.onCreate()
+        if (!isRestored) {
+            Toast.makeText(this, R.string.err_backup_restore_failed, Toast.LENGTH_LONG).show()
+        }
         @Suppress("KotlinConstantConditions")
         if (
             BuildConfig.APPLICATION_ID != "org.oxycblt.auxio" &&

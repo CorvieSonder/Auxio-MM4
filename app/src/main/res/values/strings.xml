@@ -510,4 +510,5 @@
     <string name="err_backup_failed">Could not save the backup</string>
     <string name="err_backup_invalid">This file is not an Auxio backup</string>
     <string name="err_backup_too_new">This backup was made by a newer version of Auxio</string>
+    <string name="err_backup_restore_failed">The backup could not be fully restored. Try to restore it again.</string>
 </resources>

@@ -19,6 +19,7 @@
 package org.oxycblt.auxio.settings.backup
 
 import android.content.Context
+import android.util.Log
 import java.io.File
 import org.json.JSONObject
 
@@ -32,19 +33,30 @@ object BackupRestorer {
 
     fun stagingDir(context: Context) = File(context.filesDir, STAGING_DIR)
 
-    /** Apply a staged backup, if there is one. Does nothing otherwise. */
-    fun applyPending(context: Context) {
+    /**
+     * Apply a staged backup, if there is one. Does nothing otherwise.
+     *
+     * @return Whether this worked. If not, then only a part of the backup may be in place.
+     */
+    fun applyPending(context: Context): Boolean {
         val staging = stagingDir(context)
         if (!File(staging, READY_MARKER).isFile) {
             // Left over from a restore that was cancelled or failed while staging.
             if (staging.exists()) staging.deleteRecursively()
-            return
+            return true
         }
         // Remove the marker first: a backup that crashes the restore is not tried again.
         File(staging, READY_MARKER).delete()
-        try {
+        return try {
+            // Read first, so that nothing is replaced if this fails.
+            val prefs = JSONObject(File(staging, BackupFormat.PREFS).readText())
             applyDatabases(context, File(staging, BackupFormat.DB_DIR))
-            applyPrefs(context, File(staging, BackupFormat.PREFS))
+            applyPrefs(context, prefs)
+            true
+        } catch (e: Exception) {
+            // Timber is not set up yet at this point.
+            Log.e("BackupRestorer", "Unable to restore the backup", e)
+            false
         } finally {
             staging.deleteRecursively()
         }
@@ -60,17 +72,19 @@ object BackupRestorer {
             for (suffix in listOf(BackupFormat.WAL_SUFFIX, "-shm", "-journal")) {
                 File(target.path + suffix).delete()
             }
-            file.copyTo(target, overwrite = true)
+            // Both are in the app's own storage, so moving needs no more space.
+            move(file, target)
             val wal = File(file.path + BackupFormat.WAL_SUFFIX)
             if (wal.isFile) {
-                wal.copyTo(File(target.path + BackupFormat.WAL_SUFFIX), overwrite = true)
+                move(wal, File(target.path + BackupFormat.WAL_SUFFIX))
             }
         }
     }
 
-    private fun applyPrefs(context: Context, file: File) {
-        if (!file.isFile) return
-        val json = JSONObject(file.readText())
+    private fun move(file: File, target: File) =
+        check(file.renameTo(target)) { "Unable to restore ${target.name}" }
+
+    private fun applyPrefs(context: Context, json: JSONObject) {
         for (portable in json.keys()) {
             val name = BackupFormat.localPrefsName(context, portable)
             if (!BackupFormat.isSafeName(name)) continue

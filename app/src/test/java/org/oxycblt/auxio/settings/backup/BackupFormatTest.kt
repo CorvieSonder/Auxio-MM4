@@ -19,8 +19,11 @@
 package org.oxycblt.auxio.settings.backup
 
 import java.io.File
+import org.json.JSONException
+import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -60,6 +63,36 @@ class BackupFormatTest {
         assertFalse(BackupFormat.isTooNew("unknown.db", 99, null))
         assertFalse(BackupFormat.isTooNew("unknown.db", 2, 2))
         assertTrue(BackupFormat.isTooNew("unknown.db", 3, 2))
+    }
+
+    @Test
+    fun prefValues_readsEveryType() {
+        val json =
+            JSONObject(
+                """{"a":{"type":"boolean","value":true},"b":{"type":"int","value":-3},
+                    "c":{"type":"long","value":5000000000},"d":{"type":"float","value":0.5},
+                    "e":{"type":"string","value":"x"},"f":{"type":"set","value":["y","z"]},
+                    "g":{"type":"from a newer version","value":1}}""",
+            )
+        val expected =
+            mapOf("a" to true, "b" to -3, "c" to 5000000000L, "d" to 0.5f, "e" to "x") +
+                ("f" to setOf("y", "z"))
+        assertEquals(expected, BackupFormat.prefValues(json))
+    }
+
+    @Test
+    fun prefValues_rejectsBadValues() {
+        for (entry in
+            listOf(
+                """{"type":"boolean","value":"maybe"}""",
+                """{"type":"int","value":"many"}""",
+                """{"type":"set","value":"x"}""",
+                """{"type":"string"}""",
+            )) {
+            assertThrows(JSONException::class.java) {
+                BackupFormat.prefValues(JSONObject("""{"a":$entry}"""))
+            }
+        }
     }
 
     private companion object {

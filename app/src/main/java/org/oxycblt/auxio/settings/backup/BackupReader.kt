@@ -82,6 +82,11 @@ object BackupReader {
                     }
                 }
             }
+            if (hasPrefs) {
+                // Throws if a value cannot be restored.
+                val prefs = JSONObject(File(staging, BackupFormat.PREFS).readText())
+                prefs.keys().forEach { BackupFormat.prefValues(prefs.getJSONObject(it)) }
+            }
         } catch (e: Exception) {
             L.e("Could not read backup: $e")
             staging.deleteRecursively()
@@ -112,6 +117,12 @@ object BackupReader {
             return Result.Invalid
         }
         val versions = manifest.optJSONObject("databases") ?: return Result.Invalid
+        // A file that was cut off can lack whole databases.
+        val isComplete =
+            versions.keys().asSequence().filter(BackupFormat::isBackedUpDatabase).all {
+                File(databases, it).isFile
+            }
+        if (!isComplete) return Result.Invalid
         for (file in databases.listFiles().orEmpty()) {
             val name = file.name
             if (name.endsWith(BackupFormat.WAL_SUFFIX)) continue
