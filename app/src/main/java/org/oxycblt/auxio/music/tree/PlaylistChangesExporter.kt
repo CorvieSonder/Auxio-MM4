@@ -172,11 +172,12 @@ constructor(
         }
     }
 
-    private companion object {
+    companion object {
+        /** The folder inside the picked one that the changes are written into. */
         const val FOLDER_NAME = "changes"
-        const val DELETED_NAME = "_deleted.txt"
-        val ABSOLUTE = ExportConfig(absolute = true, windowsPaths = false)
-        val M3U8_MIME =
+        private const val DELETED_NAME = "_deleted.txt"
+        private val ABSOLUTE = ExportConfig(absolute = true, windowsPaths = false)
+        private val M3U8_MIME =
             MimeTypeMap.getSingleton().getMimeTypeFromExtension("m3u8")
                 ?: "application/octet-stream"
     }

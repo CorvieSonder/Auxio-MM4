@@ -94,7 +94,12 @@ constructor(
         val items: List<Item>,
         /** Linked playlists here that MediaMonkey no longer has. */
         val missing: List<Playlist>,
+        /** Whether a full export could not be read completely, so [missing] is not known. */
+        val incomplete: Boolean,
     ) {
+        /** This plan with only [selected] of its missing playlists. */
+        fun deleting(selected: List<Playlist>) = Plan(scan, parentUid, items, selected, incomplete)
+
         val conflicts: List<Item>
             get() = flatten(items).filter { it.isConflict }
 
@@ -110,6 +115,8 @@ constructor(
         val conflicts: Int,
         val deleted: Int,
         val missingSongs: Int,
+        /** See [Plan.incomplete]. */
+        val incomplete: Boolean,
     )
 
     /**
@@ -124,9 +131,7 @@ constructor(
     ): Plan? {
         return try {
             val links = playlistSyncRepository.links()
-            val seenMmIds = mutableSetOf<Long>()
-            val seenAuxioIds = mutableSetOf<String>()
-            val planner = Planner(scan, links, seenMmIds, seenAuxioIds)
+            val planner = Planner(scan, links)
             val items =
                 if (wrap) {
                     listOf(
@@ -140,21 +145,21 @@ constructor(
                 } else {
                     planner.items(selected, parent)
                 }
-            val library = musicRepository.library
+            val seen = if (scan.fullExport) idsOf(scan) else null
             val missing =
-                if (scan.fullExport && library != null) {
-                    links.values
-                        // A playlist made here has no MediaMonkey ID until MediaMonkey exports it
-                        // back, so it is also matched by its own ID.
-                        .filter {
-                            (it.mmId == null || it.mmId !in seenMmIds) &&
-                                it.playlistUid.toString() !in seenAuxioIds
-                        }
-                        .mapNotNull { library.findPlaylist(it.playlistUid) }
-                } else {
-                    listOf()
-                }
-            Plan(scan, parent?.uid, items.filterNotNull(), missing)
+                seen
+                    ?.let { links.values.filterNot(it::has) }
+                    .orEmpty()
+                    // Without a MediaMonkey ID, MediaMonkey never had it, so did not delete it.
+                    .filter { it.mmId != null }
+                    .mapNotNull { musicRepository.library?.findPlaylist(it.playlistUid) }
+            Plan(
+                scan,
+                parent?.uid,
+                items.filterNotNull(),
+                missing,
+                incomplete = scan.fullExport && seen == null,
+            )
         } catch (e: Exception) {
             L.e("Unable to plan the sync of ${scan.treeUri}")
             L.e(e.stackTraceToString())
@@ -162,11 +167,50 @@ constructor(
         }
     }
 
+    /** The IDs of the playlists in an export. */
+    private class SeenIds {
+        val mmIds = mutableSetOf<Long>()
+        val auxioIds = mutableSetOf<String>()
+
+        fun has(link: PlaylistSyncLink) =
+            link.mmId in mmIds || link.playlistUid.toString() in auxioIds
+    }
+
+    /**
+     * The IDs in every playlist file of the full export [scan], also of those not selected. Null if
+     * anything could not be read, as it is then not known which playlists MediaMonkey still has.
+     */
+    private fun idsOf(scan: PlaylistFolderImporter.Scan): SeenIds? {
+        val resolver = context.contentResolver
+        val seen = SeenIds()
+
+        fun visit(documents: List<PlaylistDocument>) {
+            for (document in documents) {
+                if (document.isFolder) {
+                    visit(PlaylistDocuments.listChildren(resolver, scan.treeUri, document.id))
+                } else if (PlaylistDocuments.isPlaylistFile(document.name)) {
+                    val uri = DocumentsContract.buildDocumentUriUsingTree(scan.treeUri, document.id)
+                    val ids = PlaylistIds.parse(PlaylistSyncRepository.readText(resolver, uri))
+                    // They are at the end of the file, so without any it may be cut off.
+                    check(ids.mmId != null || ids.auxioId != null) { "No IDs in ${document.name}" }
+                    ids.mmId?.let(seen.mmIds::add)
+                    ids.auxioId?.let(seen.auxioIds::add)
+                }
+            }
+        }
+
+        return try {
+            visit(scan.items)
+            seen
+        } catch (e: Exception) {
+            L.e("Unable to read the whole export, not looking for deleted playlists: $e")
+            null
+        }
+    }
+
     private inner class Planner(
         val scan: PlaylistFolderImporter.Scan,
         val links: Map<Music.UID, PlaylistSyncLink>,
-        val seenMmIds: MutableSet<Long>,
-        val seenAuxioIds: MutableSet<String>,
     ) {
         private val claimed = mutableSetOf<Music.UID>()
 
@@ -219,8 +263,6 @@ constructor(
                     DocumentsContract.buildDocumentUriUsingTree(scan.treeUri, file.id),
                 )
             val ids = PlaylistIds.parse(text)
-            ids.mmId?.let { seenMmIds.add(it) }
-            ids.auxioId?.let { seenAuxioIds.add(it) }
             val name = importer.nameOf(imported, file)
             val (songs, missing) = importer.resolve(imported, EntryInfo.parseAll(text))
             return item(name, songs, missing, ids, findTarget(ids, name, parent), true, rest)
@@ -304,7 +346,14 @@ constructor(
             if (applier.report.isNotEmpty()) {
                 writeReport(plan, applier.report.toString())
             }
-            Result(applier.created, applier.updated, applier.conflicts, deleted, applier.missing)
+            Result(
+                applier.created,
+                applier.updated,
+                applier.conflicts,
+                deleted,
+                applier.missing,
+                plan.incomplete,
+            )
         } catch (e: Exception) {
             L.e("Unable to sync ${plan.scan.treeUri}")
             L.e(e.stackTraceToString())

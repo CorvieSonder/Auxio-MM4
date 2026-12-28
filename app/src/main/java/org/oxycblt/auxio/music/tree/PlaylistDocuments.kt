@@ -21,6 +21,7 @@ package org.oxycblt.auxio.music.tree
 import android.content.ContentResolver
 import android.net.Uri
 import android.provider.DocumentsContract
+import java.io.IOException
 
 /** A file or folder inside a document tree picked with the system folder picker. */
 data class PlaylistDocument(val id: String, val name: String, val isFolder: Boolean)
@@ -34,7 +35,11 @@ object PlaylistDocuments {
             DocumentsContract.Document.COLUMN_MIME_TYPE,
         )
 
-    /** The files and folders directly inside the folder [folderId] of the tree [treeUri]. */
+    /**
+     * The files and folders directly inside the folder [folderId] of the tree [treeUri].
+     *
+     * @throws IOException If the folder cannot be read, so that it is not taken for an empty one.
+     */
     fun listChildren(
         resolver: ContentResolver,
         treeUri: Uri,
@@ -42,7 +47,10 @@ object PlaylistDocuments {
     ): List<PlaylistDocument> {
         val uri = DocumentsContract.buildChildDocumentsUriUsingTree(treeUri, folderId)
         val entries = mutableListOf<PlaylistDocument>()
-        resolver.query(uri, PROJECTION, null, null, null)?.use { cursor ->
+        val result =
+            resolver.query(uri, PROJECTION, null, null, null)
+                ?: throw IOException("Unable to list $folderId")
+        result.use { cursor ->
             while (cursor.moveToNext()) {
                 val id = cursor.getString(0) ?: continue
                 val name = cursor.getString(1) ?: continue

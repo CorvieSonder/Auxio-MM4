@@ -93,6 +93,10 @@ fun Fragment.setupPlaylistFolders(folderModel: PlaylistFolderViewModel) {
                         )
                 }
             Toast.makeText(context, text, Toast.LENGTH_LONG).show()
+            // On its own, as Android cuts long messages off.
+            if (message is FolderMessage.Synced && message.result.incomplete) {
+                Toast.makeText(context, R.string.lng_sync_incomplete, Toast.LENGTH_LONG).show()
+            }
         }
     }
 }
@@ -173,7 +177,7 @@ private fun Fragment.askDeletions(
         return
     }
     val context = requireContext()
-    val checked = BooleanArray(plan.missing.size) { true }
+    val checked = BooleanArray(plan.missing.size)
     MaterialAlertDialogBuilder(context)
         .setTitle(R.string.lbl_sync_delete_title)
         .setMultiChoiceItems(
@@ -185,7 +189,7 @@ private fun Fragment.askDeletions(
         .setPositiveButton(R.string.lbl_ok) { _, _ ->
             val selected = plan.missing.filterIndexed { i, _ -> checked[i] }
             folderModel.answerSync(
-                PlaylistFolderSync.Plan(plan.scan, plan.parentUid, plan.items, selected),
+                plan.deleting(selected),
                 choice,
                 selected.isNotEmpty(),
             )

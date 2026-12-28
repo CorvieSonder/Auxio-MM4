@@ -91,7 +91,10 @@ constructor(
                     DocumentsContract.buildDocumentUriUsingTree(treeUri, rootId),
                 ) ?: "_"
             val folder = PlaylistDocument(rootId, rootName, true)
-            val children = PlaylistDocuments.listChildren(context.contentResolver, treeUri, rootId)
+            val children =
+                PlaylistDocuments.listChildren(context.contentResolver, treeUri, rootId).filterNot {
+                    isPhoneChanges(treeUri, it)
+                }
             val own = findOwn(folder, children)
             val files =
                 children
@@ -117,6 +120,18 @@ constructor(
             null
         }
     }
+
+    /**
+     * Whether [document] is the folder that [PlaylistChangesExporter] writes. It holds what this
+     * phone sent, not what MediaMonkey has. A playlist of that name has its own file in the folder.
+     */
+    private fun isPhoneChanges(treeUri: Uri, document: PlaylistDocument) =
+        document.isFolder &&
+            document.name == PlaylistChangesExporter.FOLDER_NAME &&
+            findOwn(
+                document,
+                PlaylistDocuments.listChildren(context.contentResolver, treeUri, document.id),
+            ) == null
 
     /**
      * Import the [selected] items of [scan] into [parent], or at the top level if null.
