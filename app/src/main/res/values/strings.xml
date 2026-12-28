@@ -248,6 +248,7 @@
     <string name="lbl_sync_keep">Keep all</string>
     <string name="lng_playlist_folder_synced">%1$d created, %2$d updated, %3$d changed on both sides, %4$d deleted, %5$d songs not found</string>
     <string name="lng_sync_incomplete">Part of the export could not be read, so deleted playlists were not looked for</string>
+    <string name="lng_sync_cancelled">Nothing was synced</string>
     <string name="lng_playlist_changes_exported">%1$d changed playlists and %2$d deletions exported</string>
     <string name="lng_playlist_changes_held">%d changed playlists not sent, as some of their songs are on a storage that is not connected</string>
     <string name="set_playlist_sync">Playlists</string>

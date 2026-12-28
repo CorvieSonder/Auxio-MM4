@@ -18,13 +18,14 @@
  
 package org.oxycblt.auxio.music.tree
 
+import android.app.Dialog
 import android.widget.Toast
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.appcompat.app.AlertDialog
 import androidx.fragment.app.Fragment
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import org.oxycblt.auxio.R
 import org.oxycblt.auxio.util.collect
+import org.oxycblt.auxio.util.collectQuestion
 
 /**
  * Let this [Fragment] answer folder import requests from [folderModel] with the system folder
@@ -46,18 +47,7 @@ fun Fragment.setupPlaylistFolders(folderModel: PlaylistFolderViewModel) {
             launcher.launch(null)
         }
     }
-    collect(folderModel.importChoices.flow) { choices ->
-        if (choices != null) {
-            folderModel.importChoices.consume()
-            showImportChoices(folderModel, choices)
-        }
-    }
-    collect(folderModel.syncQuestion.flow) { plan ->
-        if (plan != null) {
-            folderModel.syncQuestion.consume()
-            askConflicts(folderModel, plan)
-        }
-    }
+    collectQuestion(folderModel.question) { showQuestion(folderModel, it) }
     collect(folderModel.message.flow) { message ->
         if (message != null) {
             folderModel.message.consume()
@@ -76,6 +66,7 @@ fun Fragment.setupPlaylistFolders(folderModel: PlaylistFolderViewModel) {
                         context.getString(R.string.err_export_folder_failed)
                     FolderMessage.ImportFailed ->
                         context.getString(R.string.err_import_folder_failed)
+                    FolderMessage.SyncCancelled -> context.getString(R.string.lng_sync_cancelled)
                     is FolderMessage.Synced ->
                         context.getString(
                             R.string.lng_playlist_folder_synced,
@@ -105,48 +96,62 @@ fun Fragment.setupPlaylistFolders(folderModel: PlaylistFolderViewModel) {
     }
 }
 
-/**
- * Let the user tick which items of a scanned folder to import, and whether to import the folder
- * itself as one playlist holding them. That option starts ticked when the folder has its own
- * playlist file, as exported folders do.
- */
-private fun Fragment.showImportChoices(
+private fun Fragment.showQuestion(
     folderModel: PlaylistFolderViewModel,
-    choices: PlaylistFolderViewModel.ImportChoices,
-) {
+    question: FolderQuestion,
+): Dialog {
+    val builder =
+        when (question) {
+            is FolderQuestion.Items -> buildItems(folderModel, question)
+            is FolderQuestion.Conflicts -> buildConflicts(folderModel, question)
+            is FolderQuestion.Deletions -> buildDeletions(folderModel, question)
+        }
+    return builder
+        .setOnCancelListener { folderModel.cancel(question) }
+        .show()
+        .apply {
+            // Too easy to do by accident.
+            setCanceledOnTouchOutside(false)
+        }
+}
+
+/** Let the user tick which items to import, and how. */
+private fun Fragment.buildItems(
+    folderModel: PlaylistFolderViewModel,
+    question: FolderQuestion.Items,
+): MaterialAlertDialogBuilder {
     val context = requireContext()
-    val scan = choices.scan
+    val scan = question.scan
     val labels =
         mutableListOf(context.getString(R.string.lbl_import_folder_itself, scan.folder.name))
+    val options = mutableListOf(question.wrap)
     if (scan.hasIds) {
         labels.add(context.getString(R.string.lbl_import_sync))
+        options.add(question.sync)
     }
     val first = labels.size
     labels.addAll(scan.items.map { if (it.isFolder) "${it.name}/" else it.name })
-    val checked = BooleanArray(labels.size) { true }
-    checked[0] = scan.own != null
-    MaterialAlertDialogBuilder(context)
+    return MaterialAlertDialogBuilder(context)
         .setTitle(R.string.lbl_import_choose)
-        .setMultiChoiceItems(labels.toTypedArray(), checked) { _, which, isChecked ->
-            checked[which] = isChecked
+        .setMultiChoiceItems(
+            labels.toTypedArray(),
+            options.toBooleanArray() + question.checked,
+        ) { _, which, isChecked ->
+            when {
+                which >= first -> question.checked[which - first] = isChecked
+                which == 0 -> question.wrap = isChecked
+                else -> question.sync = isChecked
+            }
         }
-        .setPositiveButton(R.string.lbl_import) { _, _ ->
-            val selected = scan.items.filterIndexed { i, _ -> checked[i + first] }
-            folderModel.importFolder(choices, selected, checked[0], scan.hasIds && checked[1])
-        }
-        .setNegativeButton(R.string.lbl_cancel, null)
-        .show()
+        .setPositiveButton(R.string.lbl_import) { _, _ -> folderModel.answer(question) }
+        .setNegativeButton(R.string.lbl_cancel) { _, _ -> folderModel.cancel(question) }
 }
 
-/** Ask how to handle playlists changed on both sides, then whether to delete missing ones. */
-private fun Fragment.askConflicts(
+/** Ask how to handle playlists that were changed on both sides. */
+private fun Fragment.buildConflicts(
     folderModel: PlaylistFolderViewModel,
-    plan: PlaylistFolderSync.Plan,
-) {
-    if (plan.conflicts.isEmpty()) {
-        askDeletions(folderModel, plan, PlaylistFolderSync.ConflictChoice.OVERWRITE)
-        return
-    }
+    question: FolderQuestion.Conflicts,
+): MaterialAlertDialogBuilder {
     val context = requireContext()
     val choices =
         listOf(
@@ -154,52 +159,35 @@ private fun Fragment.askConflicts(
             PlaylistFolderSync.ConflictChoice.OVERWRITE to R.string.lbl_sync_overwrite,
             PlaylistFolderSync.ConflictChoice.SKIP to R.string.lbl_sync_skip,
         )
-    MaterialAlertDialogBuilder(context)
-        .setTitle(
-            context.resources.getQuantityString(
-                R.plurals.fmt_sync_conflicts,
-                plan.conflicts.size,
-                plan.conflicts.size,
-            ),
-        )
-        .setSingleChoiceItems(choices.map { context.getString(it.second) }.toTypedArray(), 0, null)
-        .setPositiveButton(R.string.lbl_ok) { dialog, _ ->
-            val which = (dialog as AlertDialog).listView.checkedItemPosition
-            askDeletions(folderModel, plan, choices[which].first)
+    val count = question.plan.conflicts.size
+    return MaterialAlertDialogBuilder(context)
+        .setTitle(context.resources.getQuantityString(R.plurals.fmt_sync_conflicts, count, count))
+        .setSingleChoiceItems(
+            choices.map { context.getString(it.second) }.toTypedArray(),
+            choices.indexOfFirst { it.first == question.choice },
+        ) { _, which ->
+            question.choice = choices[which].first
         }
-        .setNegativeButton(R.string.lbl_cancel, null)
-        .show()
+        .setPositiveButton(R.string.lbl_ok) { _, _ -> folderModel.answer(question) }
+        .setNegativeButton(R.string.lbl_cancel) { _, _ -> folderModel.cancel(question) }
 }
 
-private fun Fragment.askDeletions(
+/** Ask which of the playlists that MediaMonkey no longer has to delete. */
+private fun Fragment.buildDeletions(
     folderModel: PlaylistFolderViewModel,
-    plan: PlaylistFolderSync.Plan,
-    choice: PlaylistFolderSync.ConflictChoice,
-) {
-    if (plan.missing.isEmpty()) {
-        folderModel.answerSync(plan, choice, false)
-        return
-    }
-    val context = requireContext()
-    val checked = BooleanArray(plan.missing.size)
-    MaterialAlertDialogBuilder(context)
+    question: FolderQuestion.Deletions,
+) =
+    MaterialAlertDialogBuilder(requireContext())
         .setTitle(R.string.lbl_sync_delete_title)
         .setMultiChoiceItems(
-            plan.missing.map { it.name.raw }.toTypedArray(),
-            checked,
+            question.plan.missing.map { it.name.raw }.toTypedArray(),
+            question.checked.copyOf(),
         ) { _, which, isChecked ->
-            checked[which] = isChecked
+            question.checked[which] = isChecked
         }
         .setPositiveButton(R.string.lbl_ok) { _, _ ->
-            val selected = plan.missing.filterIndexed { i, _ -> checked[i] }
-            folderModel.answerSync(
-                plan.deleting(selected),
-                choice,
-                selected.isNotEmpty(),
-            )
+            folderModel.answer(question, question.selected)
         }
         .setNegativeButton(R.string.lbl_sync_keep) { _, _ ->
-            folderModel.answerSync(plan, choice, false)
+            folderModel.answer(question, listOf())
         }
-        .show()
-}

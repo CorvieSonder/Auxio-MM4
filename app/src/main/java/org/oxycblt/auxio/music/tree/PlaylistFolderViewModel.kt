@@ -20,12 +20,13 @@ package org.oxycblt.auxio.music.tree
 
 import android.net.Uri
 import androidx.lifecycle.ViewModel
-import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
-import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
 import org.oxycblt.auxio.music.MusicRepository
+import org.oxycblt.auxio.util.AppScope
 import org.oxycblt.auxio.util.Event
 import org.oxycblt.auxio.util.MutableEvent
 import org.oxycblt.musikr.Music
@@ -49,13 +50,9 @@ constructor(
     val importRequest: Event<ImportRequest>
         field = MutableEvent<ImportRequest>()
 
-    /** A scanned folder whose items the user should choose from before importing. */
-    val importChoices: Event<ImportChoices>
-        field = MutableEvent<ImportChoices>()
-
-    /** A sync that needs the user to choose how to handle conflicts and deletions. */
-    val syncQuestion: Event<PlaylistFolderSync.Plan>
-        field = MutableEvent<PlaylistFolderSync.Plan>()
+    /** What an import or sync has to know from the user, or null if nothing is open. */
+    val question: StateFlow<FolderQuestion?>
+        field = MutableStateFlow<FolderQuestion?>(null)
 
     /** The outcome of the last export or import, awaiting a view that can show it. */
     val message: Event<FolderMessage>
@@ -79,40 +76,73 @@ constructor(
 
     /** List the folder at [treeUri] so the user can choose what to import from it. */
     fun scanFolder(treeUri: Uri, parentUid: Music.UID?) {
-        viewModelScope.launch(Dispatchers.IO) {
+        AppScope.launch {
             val scan = importer.scan(treeUri)
             if (scan == null) {
                 message.put(FolderMessage.ImportFailed)
             } else {
-                importChoices.put(ImportChoices(scan, parentUid))
+                question.value = FolderQuestion.Items(scan, parentUid)
             }
         }
     }
 
+    /** Import what is ticked in [items]. */
+    fun answer(items: FolderQuestion.Items) {
+        if (!close(items)) return
+        importFolder(items.scan, items.parentUid, items.selected, items.wrap, items.sync)
+    }
+
+    /** Go on with a sync, handling its conflicts as chosen in [conflicts]. */
+    fun answer(conflicts: FolderQuestion.Conflicts) {
+        if (!close(conflicts)) return
+        askDeletions(conflicts.plan, conflicts.choice)
+    }
+
     /**
-     * Import the [selected] items of [choices], wrapped in one playlist if [wrap]. With [sync],
+     * Finish a sync.
+     *
+     * @param deletions The answered question.
+     * @param selected The playlists to delete.
+     */
+    fun answer(deletions: FolderQuestion.Deletions, selected: List<Playlist>) {
+        if (!close(deletions)) return
+        val plan = if (selected.isEmpty()) deletions.plan else deletions.plan.deleting(selected)
+        applySync(plan, deletions.choice, selected.isNotEmpty())
+    }
+
+    /** Stop the import or sync that asked [question]. */
+    fun cancel(question: FolderQuestion) {
+        if (!close(question)) return
+        // By now the user may expect that the sync was done.
+        if (question !is FolderQuestion.Items) message.put(FolderMessage.SyncCancelled)
+    }
+
+    /** Take [question] away. Returns false if it was already answered. */
+    private fun close(question: FolderQuestion) = this.question.compareAndSet(question, null)
+
+    /**
+     * Import the [selected] items of [scan], wrapped in one playlist if [wrap]. With [sync],
      * playlists linked to MediaMonkey are updated in place instead of copied.
      */
-    fun importFolder(
-        choices: ImportChoices,
+    private fun importFolder(
+        scan: PlaylistFolderImporter.Scan,
+        parentUid: Music.UID?,
         selected: List<PlaylistDocument>,
         wrap: Boolean,
         sync: Boolean,
     ) {
-        viewModelScope.launch(Dispatchers.IO) {
-            val parent = choices.parentUid?.let { musicRepository.library?.findPlaylist(it) }
+        AppScope.launch {
+            val parent = parentUid?.let { musicRepository.library?.findPlaylist(it) }
             if (sync) {
-                val plan =
-                    this@PlaylistFolderViewModel.sync.plan(choices.scan, selected, wrap, parent)
+                val plan = this@PlaylistFolderViewModel.sync.plan(scan, selected, wrap, parent)
                 when {
                     plan == null -> message.put(FolderMessage.ImportFailed)
-                    plan.conflicts.isNotEmpty() || plan.missing.isNotEmpty() ->
-                        syncQuestion.put(plan)
-                    else -> applySync(plan, PlaylistFolderSync.ConflictChoice.OVERWRITE, false)
+                    plan.conflicts.isNotEmpty() -> question.value = FolderQuestion.Conflicts(plan)
+                    else -> askDeletions(plan, PlaylistFolderSync.ConflictChoice.OVERWRITE)
                 }
                 return@launch
             }
-            val result = importer.import(choices.scan, selected, wrap, parent)
+            val result = importer.import(scan, selected, wrap, parent)
             message.put(
                 if (result != null) {
                     FolderMessage.Imported(result.playlists, result.missingSongs)
@@ -123,24 +153,29 @@ constructor(
         }
     }
 
-    /** Finish a sync [plan] with the user's answers. */
-    fun answerSync(
+    /** Ask which playlists that MediaMonkey no longer has to delete, if there are any. */
+    private fun askDeletions(
         plan: PlaylistFolderSync.Plan,
         choice: PlaylistFolderSync.ConflictChoice,
-        delete: Boolean,
     ) {
-        viewModelScope.launch(Dispatchers.IO) { applySync(plan, choice, delete) }
+        if (plan.missing.isEmpty()) {
+            applySync(plan, choice, false)
+        } else {
+            question.value = FolderQuestion.Deletions(plan, choice)
+        }
     }
 
-    private suspend fun applySync(
+    private fun applySync(
         plan: PlaylistFolderSync.Plan,
         choice: PlaylistFolderSync.ConflictChoice,
         delete: Boolean,
     ) {
-        val result = sync.apply(plan, choice, delete)
-        message.put(
-            if (result != null) FolderMessage.Synced(result) else FolderMessage.ImportFailed,
-        )
+        AppScope.launch {
+            val result = sync.apply(plan, choice, delete)
+            message.put(
+                if (result != null) FolderMessage.Synced(result) else FolderMessage.ImportFailed,
+            )
+        }
     }
 
     /**
@@ -148,7 +183,7 @@ constructor(
      * [treeUri].
      */
     fun exportChanges(treeUri: Uri) {
-        viewModelScope.launch(Dispatchers.IO) {
+        AppScope.launch {
             val result = changesExporter.export(treeUri)
             message.put(
                 if (result != null) {
@@ -162,7 +197,7 @@ constructor(
 
     /** Export [playlist] and its descendants into the folder at [treeUri]. */
     fun exportFolder(playlist: Playlist, treeUri: Uri, config: ExportConfig, replace: Boolean) {
-        viewModelScope.launch(Dispatchers.IO) {
+        AppScope.launch {
             val count = exporter.export(playlist, treeUri, config, replace)
             message.put(
                 if (count != null) FolderMessage.Exported(count) else FolderMessage.ExportFailed,
@@ -172,9 +207,45 @@ constructor(
 
     /** A pending folder import into the playlist with [parentUid], or the top level if null. */
     data class ImportRequest(val parentUid: Music.UID?)
+}
 
-    /** A scanned folder to import into the playlist with [parentUid], or the top level if null. */
-    data class ImportChoices(val scan: PlaylistFolderImporter.Scan, val parentUid: Music.UID?)
+/** A question of an import or sync. It keeps what is ticked, so that it can be shown again. */
+sealed interface FolderQuestion {
+    /**
+     * Which items of a scanned folder to import into the playlist with [parentUid], or into the top
+     * level if null.
+     */
+    class Items(val scan: PlaylistFolderImporter.Scan, val parentUid: Music.UID?) : FolderQuestion {
+        /** Whether to import the folder itself as one playlist that holds the items. */
+        // Starts ticked if the folder has its own playlist file, as exported folders do.
+        var wrap = scan.own != null
+
+        /** Whether to update playlists that are linked to MediaMonkey instead of copying them. */
+        var sync = scan.hasIds
+
+        /** Whether each item is ticked. */
+        val checked = BooleanArray(scan.items.size) { true }
+
+        val selected: List<PlaylistDocument>
+            get() = scan.items.filterIndexed { i, _ -> checked[i] }
+    }
+
+    /** What to do with the playlists that were changed on both sides. */
+    class Conflicts(val plan: PlaylistFolderSync.Plan) : FolderQuestion {
+        var choice = PlaylistFolderSync.ConflictChoice.MERGE
+    }
+
+    /** Which of the playlists that MediaMonkey no longer has to delete. */
+    class Deletions(
+        val plan: PlaylistFolderSync.Plan,
+        val choice: PlaylistFolderSync.ConflictChoice,
+    ) : FolderQuestion {
+        /** Whether each playlist is ticked. */
+        val checked = BooleanArray(plan.missing.size)
+
+        val selected: List<Playlist>
+            get() = plan.missing.filterIndexed { i, _ -> checked[i] }
+    }
 }
 
 /** The outcome of a folder export or import. */
@@ -186,6 +257,8 @@ sealed interface FolderMessage {
     data class Imported(val playlists: Int, val missingSongs: Int) : FolderMessage
 
     data object ImportFailed : FolderMessage
+
+    data object SyncCancelled : FolderMessage
 
     data class Synced(val result: PlaylistFolderSync.Result) : FolderMessage
 
