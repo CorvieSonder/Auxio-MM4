@@ -86,6 +86,36 @@ class PlaylistSyncRuleTest {
         assertEquals(SyncOutcome.TAKE, outcome(knownBaseOf(sent, true, false), sent, there))
     }
 
+    /** "b" was removed and "x" added and sent, then both were undone here. */
+    @Test
+    fun undoneAfterUnconfirmedExport() {
+        val here = state("P", "a", "b")
+        val sent = state("P", "a", "x")
+        // MediaMonkey applied it, but did not find "x".
+        val there = state("P", "a")
+        val base = knownBaseOf(here, linked = true, confirmed = false, here, sent)
+        assertEquals(SyncOutcome.ASK, outcome(base, here, there))
+        assertEquals(
+            here.songs,
+            PlaylistMerge.merge(base?.songs ?: listOf(), here.songs, there.songs),
+        )
+        // MediaMonkey has not applied it, or applied all of it.
+        assertEquals(SyncOutcome.KEEP, outcome(base, here, here))
+        assertEquals(SyncOutcome.KEEP, outcome(base, here, sent))
+    }
+
+    /** A playlist that was synced before, to which "x" was added that MediaMonkey did not find. */
+    @Test
+    fun syncedPlaylistWithSongsNotFound() {
+        val synced = state("P", "a")
+        val sent = state("P", "a", "x")
+        val base = knownBaseOf(synced, linked = true, confirmed = false, sent, sent)
+        assertEquals(SyncOutcome.KEEP, outcome(base, sent, synced))
+        // Without a change that was sent, a song missing there was removed there.
+        val unsent = knownBaseOf(sent, linked = true, confirmed = false, sent, null)
+        assertEquals(SyncOutcome.TAKE, outcome(unsent, sent, synced))
+    }
+
     private val sd = "/storage/1234-ABCD/x.mp3"
 
     private fun export(

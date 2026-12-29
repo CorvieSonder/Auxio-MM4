@@ -291,6 +291,9 @@ constructor(
             return item(name, entries, ids, findTarget(ids, name, parent), true, rest)
         }
 
+        private fun withSongsHere(state: PlaylistState) =
+            state.copy(songs = state.songs.filter { it in pathsHere })
+
         private suspend fun item(
             name: String,
             entries: List<Pair<PossiblePaths, Song?>>,
@@ -306,10 +309,7 @@ constructor(
             val confirmed = change != null && change.changeId == ids.appliedId
             val lastSent = change?.let(PlaylistState::of)
             // Once applied, what was sent is the last state that both sides had.
-            val base =
-                (if (confirmed) lastSent else link)?.let {
-                    it.copy(songs = it.songs.filter { path -> path in pathsHere })
-                }
+            val base = (if (confirmed) lastSent else link)?.let(::withSongsHere)
             val linked = target != null && links[target.uid]?.mmId != null
             val had = link?.songs.orEmpty() + lastSent?.songs.orEmpty()
             val paths =
@@ -332,7 +332,7 @@ constructor(
                 ids,
                 target,
                 base,
-                knownBaseOf(base, linked, confirmed),
+                knownBaseOf(base, linked, confirmed, current, lastSent?.let(::withSongsHere)),
                 confirmed,
                 current,
                 found.deletedHere,

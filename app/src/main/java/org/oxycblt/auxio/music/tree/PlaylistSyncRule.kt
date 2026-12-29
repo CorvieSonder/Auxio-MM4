@@ -58,13 +58,33 @@ fun syncOutcomeOf(
  * all of its songs, and does not confirm the playlist then. Those songs would look like ones that
  * were removed there, so the saved state does not count yet.
  *
+ * A change that was sent and then undone here makes the playlist look unchanged. MediaMonkey may
+ * have applied the change without confirming it, so what was sent counts instead. Otherwise the
+ * sync would take the undone change back without a question.
+ *
  * @param base The state that was saved for the playlist, or null if there is none.
  * @param linked Whether a sync has already found the playlist in MediaMonkey.
  * @param confirmed Whether MediaMonkey confirmed the change that was last sent.
+ * @param current The playlist's state here.
+ * @param sent The state that was last sent, or null if a sync confirmed it since.
  */
-fun knownBaseOf(base: PlaylistState?, linked: Boolean, confirmed: Boolean) = base.takeIf {
-    linked || confirmed
-}
+fun knownBaseOf(
+    base: PlaylistState?,
+    linked: Boolean,
+    confirmed: Boolean,
+    current: PlaylistState? = null,
+    sent: PlaylistState? = null,
+) =
+    when {
+        confirmed -> base
+        !linked -> null
+        sent != null && base.hasSongsOf(current) && !sent.hasSongsOf(current) -> sent
+        else -> base
+    }
+
+/** Whether the name and songs are the same. The parent is synced on its own. */
+private fun PlaylistState?.hasSongsOf(other: PlaylistState?) =
+    this != null && other != null && name == other.name && songs == other.songs
 
 /** What "Export playlist changes" does with a playlist. */
 enum class ExportChoice {
