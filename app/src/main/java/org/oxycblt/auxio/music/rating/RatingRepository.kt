@@ -23,6 +23,9 @@ import javax.inject.Singleton
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.oxycblt.musikr.Music
@@ -35,6 +38,12 @@ import timber.log.Timber as L
  * read synchronously, and are persisted in the background. Audio files are never changed.
  */
 interface RatingRepository {
+    /**
+     * Goes up whenever the [Rating] of one or more songs may have changed. Ratings are not part of
+     * a [Song], so a list of songs does not change with them and has to be redrawn on this instead.
+     */
+    val changes: StateFlow<Int>
+
     /** Whether ratings should be shown in song lists. */
     val showInLists: Boolean
 
@@ -107,6 +116,9 @@ constructor(private val ratingDao: RatingDao, private val ratingSettings: Rating
     RatingRepository, RatingSettings.Listener {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val listeners = mutableListOf<RatingRepository.Listener>()
+    override val changes: StateFlow<Int>
+        field = MutableStateFlow(0)
+
     @Volatile private var appRatings = mapOf<Music.UID, Int>()
     @Volatile private var sourceKeys = sourceKeys()
     @Volatile
@@ -211,6 +223,8 @@ constructor(private val ratingDao: RatingDao, private val ratingSettings: Rating
         for (listener in current) {
             listener.onRatingsChanged()
         }
+        // Last, so that the lists already have their new order when they are redrawn.
+        changes.update { it + 1 }
     }
 
     private fun sourceKeys(): List<String> {

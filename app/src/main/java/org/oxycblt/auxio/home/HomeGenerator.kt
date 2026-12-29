@@ -123,8 +123,9 @@ private class HomeGeneratorImpl(
     }
 
     override fun onRatingsChanged() {
-        // Replace rather than diff, so that the ratings of the songs are rebound.
-        invalidator.invalidateMusic(MusicType.SONGS, UpdateInstructions.Replace(0))
+        // Only matters if the songs are sorted by rating, the ratings themselves are redrawn by
+        // the list.
+        invalidator.invalidateMusic(MusicType.SONGS, UpdateInstructions.Diff)
     }
 
     override fun onTabsChanged() {
