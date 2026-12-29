@@ -25,6 +25,7 @@ import org.oxycblt.auxio.list.adapter.UpdateInstructions
 import org.oxycblt.auxio.music.MusicRepository
 import org.oxycblt.auxio.music.MusicSettings
 import org.oxycblt.auxio.music.MusicType
+import org.oxycblt.auxio.music.tags.CustomTag
 import org.oxycblt.musikr.Album
 import org.oxycblt.musikr.Artist
 import org.oxycblt.musikr.Composer
@@ -94,15 +95,27 @@ private class HomeGeneratorImpl(
     private val listSettings: ListSettings,
     private val musicSettings: MusicSettings,
     private val musicRepository: MusicRepository,
-) : HomeGenerator, HomeSettings.Listener, ListSettings.Listener, MusicRepository.UpdateListener {
+) :
+    HomeGenerator,
+    HomeSettings.Listener,
+    ListSettings.Listener,
+    MusicSettings.Listener,
+    MusicRepository.UpdateListener {
     override fun attach() {
         homeSettings.registerListener(this)
         listSettings.registerListener(this)
+        musicSettings.registerListener(this)
         musicRepository.addUpdateListener(this)
     }
 
     override fun onTabsChanged() {
         invalidator.invalidateTabs()
+    }
+
+    override fun onIndexingSettingChanged() {
+        // Showing, hiding or renaming the tab of a tag that was already read does not change the
+        // library, so the reload that follows would not update the tabs.
+        invalidateCustomTabs()
     }
 
     override fun onHideCollaboratorsChanged() {
@@ -177,10 +190,8 @@ private class HomeGeneratorImpl(
             for (type in MusicType.CUSTOM_TYPES) {
                 invalidator.invalidateMusic(type, UpdateInstructions.Diff)
             }
-            // The custom tag settings only apply after a reload, so their tabs change here.
-            if (customTabs() != shownCustomTabs) {
-                invalidator.invalidateTabs()
-            }
+            // The values of a newly turned on tag are only read by a reload.
+            invalidateCustomTabs()
         }
 
         if (changes.userLibrary && library != null) {
@@ -191,6 +202,7 @@ private class HomeGeneratorImpl(
 
     override fun release() {
         musicRepository.removeUpdateListener(this)
+        musicSettings.unregisterListener(this)
         listSettings.unregisterListener(this)
         homeSettings.unregisterListener(this)
     }
@@ -239,23 +251,30 @@ private class HomeGeneratorImpl(
             ?: emptyList()
 
     /** The custom tag tabs last given by [tabs]. */
-    private var shownCustomTabs = listOf<MusicType>()
+    private var shownCustomTabs = listOf<CustomTag>()
 
     override fun tabs(): List<MusicType> {
         shownCustomTabs = customTabs()
         return homeSettings.homeTabs.filterIsInstance<Tab.Visible>().map { it.type } +
-            shownCustomTabs
+            shownCustomTabs.map { it.musicType }
+    }
+
+    private fun invalidateCustomTabs() {
+        if (customTabs() != shownCustomTabs) {
+            L.d("Custom tag tabs changed, refreshing tabs")
+            invalidator.invalidateTabs()
+        }
     }
 
     /**
-     * The tabs of the custom tags that are shown as tabs, in slot order, after the other tabs. Only
-     * tags read by the loaded library are included, as the others have no values yet.
+     * The custom tags that are shown as tabs, in slot order, after the other tabs. Only tags read
+     * by the loaded library are included, as the others have no values yet.
      */
-    private fun customTabs(): List<MusicType> {
+    private fun customTabs(): List<CustomTag> {
         val library = musicRepository.library ?: return listOf()
         val readSlots = library.customValues.mapTo(mutableSetOf()) { it.slot }
-        return musicSettings.customTags
-            .filter { it.enabled && it.showTab && it.slot in readSlots }
-            .map { it.musicType }
+        return musicSettings.customTags.filter {
+            it.enabled && it.showTab && it.slot in readSlots
+        }
     }
 }

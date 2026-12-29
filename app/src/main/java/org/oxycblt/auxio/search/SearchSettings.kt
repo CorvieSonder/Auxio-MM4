@@ -50,7 +50,7 @@ class SearchSettingsImpl @Inject constructor(@ApplicationContext private val con
             if (intCode and BIT_COMPOSERS == BIT_COMPOSERS) add(MusicType.COMPOSERS)
             if (intCode and BIT_MOODS == BIT_MOODS) add(MusicType.MOODS)
             if (intCode and BIT_GROUPINGS == BIT_GROUPINGS) add(MusicType.GROUPINGS)
-            // The chip of a turned off tag is hidden, so a filter for it could not be seen or removed.
+            // The chip of a turned off tag is hidden, so its filter could not be seen or removed.
             val usable = CustomTag.load(context).filter { it.enabled }.map { it.musicType }
             MusicType.CUSTOM_TYPES.forEachIndexed { i, type ->
                 if (intCode and (BIT_CUSTOM_1 shl i) != 0 && type in usable) add(type)
