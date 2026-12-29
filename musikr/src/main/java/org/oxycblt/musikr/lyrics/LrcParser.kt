@@ -24,6 +24,8 @@ internal object LrcParser {
     private val OFFSET = Regex("""\[offset:\s*([+-]?\d+)\s*]""", RegexOption.IGNORE_CASE)
     // Enhanced LRC adds per-word timestamps such as <00:12.34>; they are dropped.
     private val WORD_TIMESTAMP = Regex("""<\d{1,3}:\d{1,2}(?:[.:]\d{1,3})?>""")
+    // Information about the lyrics, such as [ar:Artist].
+    private val HEADER = Regex("""\[[a-z#]+:.*]""", RegexOption.IGNORE_CASE)
 
     /**
      * Parse LRC text.
@@ -35,18 +37,44 @@ internal object LrcParser {
         val offsetMs = OFFSET.find(text)?.groupValues?.get(1)?.toLongOrNull() ?: 0L
         val lines = mutableListOf<SyncedLine>()
         for (rawLine in text.lineSequence()) {
-            var rest = rawLine.trim()
-            val times = mutableListOf<Long>()
-            while (true) {
-                val match = TIMESTAMP.matchAt(rest, 0) ?: break
-                times.add(match.toMs())
-                rest = rest.substring(match.range.last + 1)
-            }
-            if (times.isEmpty()) continue
-            val lineText = rest.replace(WORD_TIMESTAMP, "").trim()
+            val (times, lineText) = splitTimes(rawLine)
             times.forEach { lines.add(SyncedLine((it - offsetMs).coerceAtLeast(0), lineText)) }
         }
         return lines.sortedBy { it.timeMs }.takeIf { it.isNotEmpty() }
+    }
+
+    /**
+     * Parse plain lyrics that may be LRC text. A few timestamps do not make them synced, as the
+     * lines without one would be lost.
+     *
+     * @return The timed lines sorted by time, or null if less than half of the lines with text are
+     *   timed.
+     */
+    fun parsePlain(text: String): List<SyncedLine>? {
+        var timed = 0
+        var untimed = 0
+        for (rawLine in text.lineSequence()) {
+            if (HEADER.matches(rawLine.trim())) continue
+            val (times, lineText) = splitTimes(rawLine)
+            when {
+                lineText.isEmpty() -> continue
+                times.isEmpty() -> untimed++
+                else -> timed++
+            }
+        }
+        return if (timed > 0 && timed >= untimed) parse(text) else null
+    }
+
+    /** Split a line into the times at its start, in milliseconds, and its text. */
+    private fun splitTimes(rawLine: String): Pair<List<Long>, String> {
+        var rest = rawLine.trim()
+        val times = mutableListOf<Long>()
+        while (true) {
+            val match = TIMESTAMP.matchAt(rest, 0) ?: break
+            times.add(match.toMs())
+            rest = rest.substring(match.range.last + 1)
+        }
+        return times to rest.replace(WORD_TIMESTAMP, "").trim()
     }
 
     private fun MatchResult.toMs(): Long {

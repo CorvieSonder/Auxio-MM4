@@ -34,7 +34,7 @@ import org.oxycblt.musikr.metadata.NativeInputStream
 interface LyricsReader {
     /**
      * Read the lyrics of [song]. Synced lyrics come from, in order: a SYLT frame, a sidecar .lrc
-     * file with the same name, or LRC timestamps inside plain lyrics.
+     * file with the same name, or plain lyrics with LRC timestamps on at least half of the lines.
      *
      * @return The lyrics, or [Lyrics.EMPTY] if there are none or the file can't be read.
      */
@@ -65,7 +65,7 @@ private class LyricsReaderImpl(private val contentResolver: ContentResolver) : L
                     if (block.kind == LyricsJNI.KIND_SYNCED) parseSynced(block.text) else null
                 }
                     ?: readSidecar(song.uri)?.let { LrcParser.parse(it) }
-                    ?: plain.firstNotNullOfOrNull { LrcParser.parse(it.text) }
+                    ?: plain.firstNotNullOfOrNull { LrcParser.parsePlain(it.text) }
 
             Lyrics(synced, plain)
         }
