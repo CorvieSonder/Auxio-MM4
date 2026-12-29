@@ -125,7 +125,8 @@ class LyricsFragment : ViewBindingFragment<FragmentLyricsBinding>(), LyricsAdapt
     }
 
     override fun onSeekToLine(line: SyncedLine) {
-        lyricsModel.seekTo(line.timeMs)
+        // The line is highlighted this much later or earlier than its own time.
+        lyricsModel.seekTo((line.timeMs + timingOffsetMs).coerceAtLeast(0))
         autoScrollPausedUntil = 0
     }
 
