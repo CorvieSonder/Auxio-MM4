@@ -492,6 +492,11 @@ class ExoPlaybackStateHolder(
     override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
         super.onPlayWhenReadyChanged(playWhenReady, reason)
 
+        if (reason == Player.PLAY_WHEN_READY_CHANGE_REASON_END_OF_MEDIA_ITEM) {
+            // The song played to its end, but there is no move to the next one yet.
+            player.currentMediaItem?.song?.let(listenedRepository::recordListened)
+        }
+
         if (!playWhenReady) {
             crossfade.cancel()
         }
