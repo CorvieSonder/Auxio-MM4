@@ -23,6 +23,9 @@ import javax.inject.Singleton
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.oxycblt.auxio.list.sort.Sort
@@ -41,6 +44,13 @@ import timber.log.Timber as L
  * A playlist whose parent no longer exists is treated as a top-level playlist.
  */
 interface PlaylistTreeRepository {
+    /**
+     * Goes up whenever the tree, the pins or the library playlists change. These are not part of a
+     * [Playlist], so a list of playlists does not change with them and has to be redrawn on this
+     * instead.
+     */
+    val changes: StateFlow<Int>
+
     /**
      * Get the playlist that holds a playlist.
      *
@@ -194,6 +204,9 @@ constructor(
 ) : PlaylistTreeRepository {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val listeners = mutableListOf<PlaylistTreeRepository.Listener>()
+    override val changes: StateFlow<Int>
+        field = MutableStateFlow(0)
+
     // Child playlist UID -> parent playlist UID. Entries of deleted playlists are only removed by
     // forget(), never on library changes, so a library that is still loading cannot wipe the tree.
     @Volatile private var parents = mapOf<Music.UID, Music.UID>()
@@ -234,7 +247,7 @@ constructor(
                 }
             L.d(
                 "Loaded ${loaded.size} nested playlists, ${loadedPins.size} pins and " +
-                    "${loadedLibraries.size} library playlists"
+                    "${loadedLibraries.size} library playlists",
             )
             withContext(Dispatchers.Main) {
                 // Moves and pins made while loading take priority over the persisted ones.
@@ -465,6 +478,8 @@ constructor(
         for (listener in listeners) {
             listener.onPlaylistTreeChanged()
         }
+        // Last, so that the lists are already up to date when they are redrawn.
+        changes.update { it + 1 }
     }
 
     private companion object {

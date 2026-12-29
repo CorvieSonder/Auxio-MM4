@@ -196,6 +196,7 @@ class SearchFragment : ListFragment<Music, FragmentSearchBinding>() {
 
         collectImmediately(searchModel.searchResults, ::updateSearchResults)
         collectChanges(ratingRepository.changes, searchAdapter::redraw)
+        collectChanges(playlistTreeRepository.changes, searchAdapter::redraw)
         collectImmediately(listModel.selected, ::updateSelection)
         collect(listModel.menu.flow, ::handleMenu)
         collect(musicModel.playlistDecision.flow, ::handlePlaylistDecision)
@@ -361,7 +362,7 @@ class SearchFragment : ListFragment<Music, FragmentSearchBinding>() {
                 is PlaylistDecision.Delete -> {
                     L.d("Deleting ${decision.playlists.size} playlists")
                     SearchFragmentDirections.deletePlaylist(
-                        decision.playlists.map { it.uid }.toTypedArray()
+                        decision.playlists.map { it.uid }.toTypedArray(),
                     )
                 }
                 is PlaylistDecision.Export -> {

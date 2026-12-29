@@ -45,6 +45,7 @@ import org.oxycblt.auxio.music.tree.PlaylistNestDragCallback
 import org.oxycblt.auxio.music.tree.PlaylistTreeRepository
 import org.oxycblt.auxio.playback.PlaybackViewModel
 import org.oxycblt.auxio.playback.formatDurationMsPopup
+import org.oxycblt.auxio.util.collectChanges
 import org.oxycblt.auxio.util.collectImmediately
 import org.oxycblt.auxio.util.showToast
 import org.oxycblt.musikr.Music
@@ -99,7 +100,7 @@ class PlaylistListFragment :
                     ) {
                         listModel.dropSelection()
                         requireContext().showToast(R.string.lng_playlist_moved)
-                    }
+                    },
                 )
                 .also { it.attachToRecyclerView(binding.homeRecycler) }
 
@@ -110,6 +111,7 @@ class PlaylistListFragment :
         binding.homeNoMusicMsg.text = getString(R.string.lng_empty_playlists)
 
         collectImmediately(homeModel.playlistList, ::updatePlaylists)
+        collectChanges(playlistTreeRepository.changes, playlistAdapter::redraw)
         collectImmediately(
             homeModel.empty,
             homeModel.playlistList,

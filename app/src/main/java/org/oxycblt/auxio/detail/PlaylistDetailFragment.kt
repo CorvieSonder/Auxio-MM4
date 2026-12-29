@@ -47,6 +47,7 @@ import org.oxycblt.auxio.playback.PlaybackDecision
 import org.oxycblt.auxio.playback.formatDurationMs
 import org.oxycblt.auxio.ui.DialogAwareNavigationListener
 import org.oxycblt.auxio.util.collect
+import org.oxycblt.auxio.util.collectChanges
 import org.oxycblt.auxio.util.collectImmediately
 import org.oxycblt.auxio.util.context
 import org.oxycblt.auxio.util.getAttrColorCompat
@@ -138,7 +139,7 @@ class PlaylistDetailFragment :
                     ) {
                         listModel.dropSelection()
                         requireContext().showToast(R.string.lng_playlist_moved)
-                    }
+                    },
                 )
                 .also { it.attachToRecyclerView(binding.detailRecycler) }
 
@@ -150,6 +151,13 @@ class PlaylistDetailFragment :
             detailModel.editedPlaylist,
             ::updatePlaylist,
         )
+        collectChanges(playlistTreeRepository.changes) {
+            // The type, the pin and the songs of child playlists are not part of the playlist.
+            detailModel.currentPlaylist.value?.let {
+                updatePlaylist(it, detailModel.editedPlaylist.value)
+            }
+            playlistListAdapter.redraw()
+        }
         collectImmediately(detailModel.playlistSongList, ::updateList)
         collectImmediately(detailModel.playlistPath, ::updatePath)
         collectImmediately(detailModel.editedPlaylist, ::updateEditedList)
@@ -259,7 +267,7 @@ class PlaylistDetailFragment :
         binding.detailSubhead.isVisible = path.isNotEmpty()
         // Shown in the accent color, so that it reads as a link to the parent.
         binding.detailSubhead.setTextColor(
-            binding.context.getAttrColorCompat(androidx.appcompat.R.attr.colorPrimary)
+            binding.context.getAttrColorCompat(androidx.appcompat.R.attr.colorPrimary),
         )
         binding.detailSubhead.text = requireContext().describePlaylistPath(path)
         val parent = path.lastOrNull()
@@ -298,7 +306,7 @@ class PlaylistDetailFragment :
         binding.detailType.text =
             binding.context.getString(
                 if (playlistTreeRepository.isLibrary(playlist)) R.string.lbl_library_playlist
-                else R.string.lbl_playlist
+                else R.string.lbl_playlist,
             )
         binding.detailName.text = playlist.name.resolve(binding.context)
         binding.detailName.setCompoundDrawablesRelativeWithIntrinsicBounds(
@@ -412,7 +420,7 @@ class PlaylistDetailFragment :
                     reenterTransition = MaterialSharedAxis(MaterialSharedAxis.X, false)
                     findNavController()
                         .navigateSafe(
-                            PlaylistDetailFragmentDirections.showPlaylist(show.playlist.uid)
+                            PlaylistDetailFragmentDirections.showPlaylist(show.playlist.uid),
                         )
                 }
             }
@@ -479,7 +487,7 @@ class PlaylistDetailFragment :
                 is PlaylistDecision.Delete -> {
                     L.d("Deleting ${decision.playlists.size} playlists")
                     PlaylistDetailFragmentDirections.deletePlaylist(
-                        decision.playlists.map { it.uid }.toTypedArray()
+                        decision.playlists.map { it.uid }.toTypedArray(),
                     )
                 }
                 is PlaylistDecision.Add -> {

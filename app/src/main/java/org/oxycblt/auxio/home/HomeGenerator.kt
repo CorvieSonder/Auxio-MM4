@@ -118,8 +118,7 @@ private class HomeGeneratorImpl(
     }
 
     override fun onPlaylistTreeChanged() {
-        // Replace rather than diff, so that the child counts of the playlists are rebound.
-        invalidator.invalidateMusic(MusicType.PLAYLISTS, UpdateInstructions.Replace(0))
+        invalidator.invalidateMusic(MusicType.PLAYLISTS, UpdateInstructions.Diff)
     }
 
     override fun onRatingsChanged() {
@@ -219,7 +218,7 @@ private class HomeGeneratorImpl(
             // Automatic playlists always come first, above any pinned playlists.
             autoPlaylistRepository.playlists(it) +
                 playlistTreeRepository.pinnedFirst(
-                    listSettings.playlistSort.playlists(playlistTreeRepository.childrenOf(null))
+                    listSettings.playlistSort.playlists(playlistTreeRepository.childrenOf(null)),
                 )
         } ?: emptyList()
 

@@ -150,7 +150,7 @@ private class DetailGeneratorImpl(
     }
 
     override fun onPlaylistTreeChanged() {
-        invalidator.invalidate(MusicType.PLAYLISTS, 0)
+        invalidator.invalidate(MusicType.PLAYLISTS, null)
     }
 
     override fun onMusicChanges(changes: MusicRepository.Changes) {
@@ -251,9 +251,9 @@ private class DetailGeneratorImpl(
             sections.add(
                 DetailSection.Playlists(
                     playlistTreeRepository.pinnedFirst(
-                        listSettings.playlistSort.playlists(children)
-                    )
-                )
+                        listSettings.playlistSort.playlists(children),
+                    ),
+                ),
             )
         }
         val songs = playlistSortRepository.songs(playlist)
