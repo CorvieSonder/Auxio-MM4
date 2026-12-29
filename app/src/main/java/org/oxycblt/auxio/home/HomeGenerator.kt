@@ -177,7 +177,8 @@ private class HomeGeneratorImpl(
             invalidator.invalidateMusic(MusicType.GENRES, UpdateInstructions.Diff)
         }
 
-        if (changes.userLibrary && library != null) {
+        // Automatic playlists are made from the songs, so they also change with the device library.
+        if ((changes.deviceLibrary || changes.userLibrary) && library != null) {
             L.d("Refreshing playlists")
             invalidator.invalidateMusic(MusicType.PLAYLISTS, UpdateInstructions.Diff)
         }

@@ -158,7 +158,8 @@ private class DetailGeneratorImpl(
             invalidator.invalidate(MusicType.ARTISTS, null)
             invalidator.invalidate(MusicType.GENRES, null)
         }
-        if (changes.userLibrary) {
+        // Automatic playlists are made from the songs, so they also change with the device library.
+        if (changes.deviceLibrary || changes.userLibrary) {
             invalidator.invalidate(MusicType.PLAYLISTS, null)
         }
     }
