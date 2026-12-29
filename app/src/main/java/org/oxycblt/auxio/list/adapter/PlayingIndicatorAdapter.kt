@@ -45,7 +45,7 @@ abstract class PlayingIndicatorAdapter<T, VH : RecyclerView.ViewHolder>(
             holder.updatePlayingIndicator(getItem(position) == currentItem, isPlaying)
         }
 
-        if (payloads.isEmpty()) {
+        if (payloads.isEmpty() || PAYLOAD_REDRAW in payloads) {
             // Not updating any indicator-specific attributes, so delegate to the concrete
             // adapter (actually bind the item)
             onBindViewHolder(holder, position)
@@ -106,6 +106,14 @@ abstract class PlayingIndicatorAdapter<T, VH : RecyclerView.ViewHolder>(
         }
     }
 
+    /**
+     * Bind all visible items again in place, for when something that is shown with the items but is
+     * not part of them has changed.
+     */
+    fun redraw() {
+        notifyItemRangeChanged(0, itemCount, PAYLOAD_REDRAW)
+    }
+
     /** A [RecyclerView.ViewHolder] that can display a playing indicator. */
     abstract class ViewHolder(root: View) : RecyclerView.ViewHolder(root) {
         /**
@@ -120,5 +128,6 @@ abstract class PlayingIndicatorAdapter<T, VH : RecyclerView.ViewHolder>(
 
     private companion object {
         val PAYLOAD_PLAYING_INDICATOR_CHANGED = Any()
+        val PAYLOAD_REDRAW = Any()
     }
 }

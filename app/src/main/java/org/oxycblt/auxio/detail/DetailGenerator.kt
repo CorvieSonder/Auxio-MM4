@@ -89,11 +89,12 @@ private class DetailGeneratorImpl(
     }
 
     override fun onRatingsChanged() {
-        // Replace the lists so that the ratings of the songs are rebound.
-        invalidator.invalidate(MusicType.ALBUMS, -1)
-        invalidator.invalidate(MusicType.ARTISTS, -1)
-        invalidator.invalidate(MusicType.GENRES, -1)
-        invalidator.invalidate(MusicType.PLAYLISTS, -1)
+        // Only matters if the songs are sorted by rating, the ratings themselves are redrawn by
+        // the list.
+        invalidator.invalidate(MusicType.ALBUMS, null)
+        invalidator.invalidate(MusicType.ARTISTS, null)
+        invalidator.invalidate(MusicType.GENRES, null)
+        invalidator.invalidate(MusicType.PLAYLISTS, null)
     }
 
     override fun onAlbumSongSortChanged() {
