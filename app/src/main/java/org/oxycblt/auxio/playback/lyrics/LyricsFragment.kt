@@ -56,6 +56,9 @@ class LyricsFragment : ViewBindingFragment<FragmentLyricsBinding>(), LyricsAdapt
     private val lyricsAdapter = LyricsAdapter(this)
     private var syncedLines: List<SyncedLine>? = null
     private var plainBlocks = emptyList<PlainLyrics>()
+    // What the list shows now: the lyrics, and the plain block if it is not the synced lines.
+    private var shownLyrics: Lyrics? = null
+    private var shownPlain: PlainLyrics? = null
     // Auto-scroll pauses for a while after the user scrolls by hand.
     private var autoScrollPausedUntil = 0L
     private var keepingScreenOn = false
@@ -116,6 +119,8 @@ class LyricsFragment : ViewBindingFragment<FragmentLyricsBinding>(), LyricsAdapt
     override fun onDestroyBinding(binding: FragmentLyricsBinding) {
         super.onDestroyBinding(binding)
         binding.lyricsRecycler.adapter = null
+        shownLyrics = null
+        shownPlain = null
         setKeepScreenOn(false)
     }
 
@@ -130,6 +135,8 @@ class LyricsFragment : ViewBindingFragment<FragmentLyricsBinding>(), LyricsAdapt
             // Still loading, or nothing is playing.
             syncedLines = null
             plainBlocks = emptyList()
+            shownLyrics = null
+            shownPlain = null
             lyricsAdapter.showPlain(null)
             binding.lyricsEmpty.isVisible = false
             binding.lyricsControls.isVisible = false
@@ -153,6 +160,12 @@ class LyricsFragment : ViewBindingFragment<FragmentLyricsBinding>(), LyricsAdapt
         }
         binding.lyricsControls.isVisible =
             binding.lyricsMode.isVisible || binding.lyricsVersion.isVisible
+
+        // The same values arrive again each time the app is opened. Keep the reading position then.
+        val newPlain = if (useSynced) null else plain
+        if (lyrics === shownLyrics && newPlain === shownPlain) return
+        shownLyrics = lyrics
+        shownPlain = newPlain
 
         if (useSynced) {
             syncedLines = synced
