@@ -20,6 +20,7 @@ package org.oxycblt.auxio.playback.queue
 
 import android.os.Bundle
 import android.view.LayoutInflater
+import androidx.core.view.doOnAttach
 import androidx.core.view.isInvisible
 import androidx.fragment.app.activityViewModels
 import androidx.fragment.app.viewModels
@@ -96,8 +97,9 @@ class QueueFragment : ViewBindingFragment<FragmentQueueBinding>(), EditClickList
             ::updateQueue,
         )
         collectImmediately(queueModeModel.added, queueAdapter::setAdded)
-        // Not immediately, as the bar can only be made once this view is part of the screen.
-        collect(queueModeModel.canUndoClear, ::updateUndoBar)
+        // The bar can only be made once this view is part of the screen. After a rotation, the pager
+        // adds it later than this page is started.
+        binding.root.doOnAttach { collect(queueModeModel.canUndoClear, ::updateUndoBar) }
     }
 
     override fun onDestroyBinding(binding: FragmentQueueBinding) {
