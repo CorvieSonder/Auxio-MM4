@@ -26,6 +26,7 @@ import javax.inject.Inject
 import org.json.JSONArray
 import org.json.JSONObject
 import org.oxycblt.auxio.music.MusicRepository
+import org.oxycblt.auxio.util.withUriAccess
 import org.oxycblt.musikr.Music
 import timber.log.Timber as L
 
@@ -52,17 +53,19 @@ constructor(
      * @return The amount of playlists written, or null if that failed.
      */
     suspend fun write(uri: Uri): Int? =
-        try {
-            smartPlaylistRepository.load()
-            check(smartPlaylistRepository.isLoaded) { "The smart playlists could not be read" }
-            val saved = smartPlaylistRepository.saved
-            val stream = requireNotNull(context.contentResolver.openOutputStream(uri, "wt"))
-            stream.use { it.write(toText(toJson(saved)).toByteArray()) }
-            saved.size
-        } catch (e: Exception) {
-            L.e("Unable to export smart playlist rules")
-            L.e(e.stackTraceToString())
-            null
+        context.withUriAccess(uri) {
+            try {
+                smartPlaylistRepository.load()
+                check(smartPlaylistRepository.isLoaded) { "The smart playlists could not be read" }
+                val saved = smartPlaylistRepository.saved
+                val stream = requireNotNull(context.contentResolver.openOutputStream(uri, "wt"))
+                stream.use { it.write(toText(toJson(saved)).toByteArray()) }
+                saved.size
+            } catch (e: Exception) {
+                L.e("Unable to export smart playlist rules")
+                L.e(e.stackTraceToString())
+                null
+            }
         }
 
     /** Read a file and work out what importing it would do, or null if it cannot be read. */
