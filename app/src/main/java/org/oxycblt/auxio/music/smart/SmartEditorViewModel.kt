@@ -121,7 +121,8 @@ constructor(
             setOriginal("", EMPTY)
         }
         isStarted = true
-        uid = playlistUid
+        // A new playlist that was saved before the system closed the app has one too.
+        uid = savedState.get<String>(KEY_UID)?.let(Music.UID::fromString) ?: playlistUid
         // Continue with the unsaved changes, if there are any.
         name = savedState[KEY_NAME] ?: original.first
         update(savedState.get<String>(KEY_RULES)?.let(SmartRuleJson::read) ?: original.second)
@@ -155,16 +156,17 @@ constructor(
         if (isSaving.value) return
         isSaving.value = true
         val uid = uid ?: SmartPlaylistRepository.newUid()
+        // Already now, as nothing is kept that changes while the app is in the background. Saving
+        // again then updates the playlist instead of creating another one.
+        this.uid = uid
+        savedState[KEY_UID] = uid.toString()
         val name = name.trim()
         val rules = rules.value
         // Has to finish even if the app is closed right after this.
         AppScope.launch {
             val isSaved = write(uid, name, rules)
             withContext(Dispatchers.Main) {
-                if (isSaved) {
-                    this@SmartEditorViewModel.uid = uid
-                    setOriginal(name, rules)
-                }
+                if (isSaved) setOriginal(name, rules)
                 isSaving.value = false
                 saveResult.put(isSaved)
             }
@@ -291,6 +293,7 @@ constructor(
 
     private companion object {
         val EMPTY = SmartRule.Group(SmartRule.Mode.ALL)
+        const val KEY_UID = "uid"
         const val KEY_NAME = "name"
         const val KEY_RULES = "rules"
         const val KEY_ORIGINAL_NAME = "originalName"
