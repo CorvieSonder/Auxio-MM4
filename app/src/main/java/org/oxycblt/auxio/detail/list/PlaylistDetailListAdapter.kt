@@ -82,7 +82,7 @@ class PlaylistDetailListAdapter(private val listener: Listener) :
     ) {
         super.onBindViewHolder(holder, position, payloads)
 
-        if (payloads.isEmpty()) {
+        if (isFullBind(payloads)) {
             when (val item = getItem(position)) {
                 is EditHeader -> (holder as EditHeaderViewHolder).bind(item, listener)
                 is Song -> (holder as PlaylistSongViewHolder).bind(item, listener)
