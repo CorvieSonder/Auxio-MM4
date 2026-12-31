@@ -35,6 +35,7 @@ import org.oxycblt.auxio.music.tree.PlaylistTreeRepository
 import org.oxycblt.auxio.util.AppScope
 import org.oxycblt.auxio.util.Event
 import org.oxycblt.auxio.util.MutableEvent
+import org.oxycblt.auxio.util.withUriAccess
 import org.oxycblt.musikr.Album
 import org.oxycblt.musikr.Artist
 import org.oxycblt.musikr.Genre
@@ -54,7 +55,7 @@ import timber.log.Timber as L
 class MusicViewModel
 @Inject
 constructor(
-    @ApplicationContext context: Context,
+    @ApplicationContext private val context: Context,
     private val listSettings: ListSettings,
     private val musicRepository: MusicRepository,
     private val playlistTreeRepository: PlaylistTreeRepository,
@@ -236,7 +237,11 @@ constructor(
         if (uri != null && config != null) {
             L.d("Exporting playlist to $uri")
             AppScope.launch {
-                if (externalPlaylistManager.export(playlist, uri, config)) {
+                val exported =
+                    context.withUriAccess(uri) {
+                        externalPlaylistManager.export(playlist, uri, config)
+                    }
+                if (exported) {
                     playlistMessage.put(PlaylistMessage.ExportSuccess)
                 } else {
                     playlistMessage.put(PlaylistMessage.ExportFailed)
