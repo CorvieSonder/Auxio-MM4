@@ -92,6 +92,8 @@ object PlaylistDocuments {
      * afterwards. Other files, and the folders holding them, are kept.
      *
      * @param keep The IDs of files and folders to keep.
+     * @param onRefused Called with the name of each file or folder that could not be removed. If
+     *   null, the first one that throws ends this with its exception.
      * @return Whether the folder itself is empty afterwards.
      */
     fun clean(
@@ -99,17 +101,26 @@ object PlaylistDocuments {
         treeUri: Uri,
         folderId: String,
         keep: Set<String> = setOf(),
+        onRefused: ((String) -> Unit)? = null,
     ): Boolean {
         var empty = true
         for (child in listChildren(resolver, treeUri, folderId)) {
             val removable =
-                if (child.isFolder) clean(resolver, treeUri, child.id, keep)
+                if (child.isFolder) clean(resolver, treeUri, child.id, keep, onRefused)
                 else isPlaylistFile(child.name)
             if (removable && child.id !in keep) {
-                DocumentsContract.deleteDocument(
-                    resolver,
-                    DocumentsContract.buildDocumentUriUsingTree(treeUri, child.id),
-                )
+                val uri = DocumentsContract.buildDocumentUriUsingTree(treeUri, child.id)
+                val isDeleted =
+                    try {
+                        DocumentsContract.deleteDocument(resolver, uri)
+                    } catch (e: Exception) {
+                        if (onRefused == null) throw e
+                        false
+                    }
+                if (!isDeleted && onRefused != null) {
+                    onRefused(child.name)
+                    empty = false
+                }
             } else {
                 empty = false
             }

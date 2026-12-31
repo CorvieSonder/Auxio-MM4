@@ -256,6 +256,7 @@
     <string name="set_export_playlist_changes_desc">Write the playlists changed since the last sync with MediaMonkey into a \"changes\" folder, for MediaMonkey\'s \"Apply phone changes\"</string>
     <string name="lbl_import_folder_itself">Import \"%s\" itself as one playlist holding the items below</string>
     <string name="lng_playlist_folder_exported">%d playlists exported</string>
+    <string name="lng_playlist_folder_not_clean">Some old files in this folder could not be removed</string>
     <string name="lng_playlist_folder_imported">%1$d playlists imported, %2$d songs not found</string>
     <string name="err_export_folder_failed">Unable to export the playlists to this folder</string>
     <string name="err_import_folder_failed">Unable to import playlists from this folder</string>

@@ -85,6 +85,10 @@ fun Fragment.setupPlaylistFolders(folderModel: PlaylistFolderViewModel) {
                 }
             Toast.makeText(context, text, Toast.LENGTH_LONG).show()
             // On its own, as Android cuts long messages off.
+            if (message is FolderMessage.Exported && !message.isClean) {
+                Toast.makeText(context, R.string.lng_playlist_folder_not_clean, Toast.LENGTH_LONG)
+                    .show()
+            }
             if (message is FolderMessage.Synced && message.result.incomplete) {
                 Toast.makeText(context, R.string.lng_sync_incomplete, Toast.LENGTH_LONG).show()
             }

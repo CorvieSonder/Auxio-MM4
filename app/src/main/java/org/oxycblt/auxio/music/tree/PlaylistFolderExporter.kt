@@ -55,21 +55,21 @@ constructor(
      * @param replace Whether to write into an existing folder of the same name, instead of creating
      *   a new "<name> (1)" folder next to it. Its other playlist files are removed, but only once
      *   everything was written.
-     * @return The number of playlists exported, or null if the export failed.
+     * @return What was exported, or null if the export failed.
      */
     suspend fun export(
         playlist: Playlist,
         treeUri: Uri,
         config: ExportConfig,
         replace: Boolean = false,
-    ): Int? = context.withUriAccess(treeUri) { write(playlist, treeUri, config, replace) }
+    ): Result? = context.withUriAccess(treeUri) { write(playlist, treeUri, config, replace) }
 
     private suspend fun write(
         playlist: Playlist,
         treeUri: Uri,
         config: ExportConfig,
         replace: Boolean,
-    ): Int? {
+    ): Result? {
         return try {
             val rootId = DocumentsContract.getTreeDocumentId(treeUri)
             val resolver = context.contentResolver
@@ -100,13 +100,33 @@ constructor(
             // Only new playlists get a base here. For the others it is not known whether
             // MediaMonkey will take over what was exported.
             playlistSyncRepository.save(written.filter { it.playlistUid !in links })
-            replaced?.let { PlaylistDocuments.clean(resolver, treeUri, it.id, used) }
-            count
+            Result(count, replaced == null || clean(treeUri, replaced.id, used))
         } catch (e: Exception) {
             L.e("Unable to export $playlist as a folder")
             L.e(e.stackTraceToString())
             null
         }
+    }
+
+    /**
+     * Remove what an earlier export left in the folder [folderId], except for the files and folders
+     * in [used]. Everything is written by now, so an error here must not fail the export.
+     *
+     * @return Whether all of it could be removed.
+     */
+    private fun clean(treeUri: Uri, folderId: String, used: Set<String>): Boolean {
+        var isClean = true
+        try {
+            PlaylistDocuments.clean(context.contentResolver, treeUri, folderId, used) {
+                L.w("Unable to remove the old $it")
+                isClean = false
+            }
+        } catch (e: Exception) {
+            L.e("Unable to remove old playlist files")
+            L.e(e.stackTraceToString())
+            isClean = false
+        }
+        return isClean
     }
 
     /**
@@ -201,6 +221,14 @@ constructor(
         }
         return count
     }
+
+    /**
+     * The outcome of an export.
+     *
+     * @param playlists The number of playlists exported.
+     * @param isClean Whether nothing of a replaced export is left.
+     */
+    data class Result(val playlists: Int, val isClean: Boolean)
 
     companion object {
         /** Characters that are not allowed in file names on Android's FAT/exFAT or on Windows. */

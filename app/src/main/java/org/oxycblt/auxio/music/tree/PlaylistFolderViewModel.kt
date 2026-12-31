@@ -198,9 +198,10 @@ constructor(
     /** Export [playlist] and its descendants into the folder at [treeUri]. */
     fun exportFolder(playlist: Playlist, treeUri: Uri, config: ExportConfig, replace: Boolean) {
         AppScope.launch {
-            val count = exporter.export(playlist, treeUri, config, replace)
+            val result = exporter.export(playlist, treeUri, config, replace)
             message.put(
-                if (count != null) FolderMessage.Exported(count) else FolderMessage.ExportFailed,
+                if (result != null) FolderMessage.Exported(result.playlists, result.isClean)
+                else FolderMessage.ExportFailed,
             )
         }
     }
@@ -250,7 +251,7 @@ sealed interface FolderQuestion {
 
 /** The outcome of a folder export or import. */
 sealed interface FolderMessage {
-    data class Exported(val playlists: Int) : FolderMessage
+    data class Exported(val playlists: Int, val isClean: Boolean) : FolderMessage
 
     data object ExportFailed : FolderMessage
 
