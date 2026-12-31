@@ -383,6 +383,7 @@
     <string name="err_no_app">No app found that can handle this task</string>
     <!-- No folders in the "Music Folders" setting -->
     <string name="err_bad_location">This folder is not supported</string>
+    <string name="err_genre_unclear">Tap Add to use this text as a genre, or clear it</string>
     <string name="err_write_tags">Unable to write edits into some files</string>
     <!-- Shown with file formats, such as "M4A, FLAC" -->
     <string name="err_write_tags_format">%s not compatible with tag writing! Edits are kept in the app only</string>

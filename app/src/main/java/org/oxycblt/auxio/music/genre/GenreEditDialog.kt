@@ -57,9 +57,10 @@ class GenreEditDialog : ViewBindingMaterialDialogFragment<DialogGenreEditBinding
     private val genres = mutableListOf<GenreChoice>()
 
     /**
-     * The typed text when a genre was last tapped, which means that it was only used to find it.
+     * Whether a genre was tapped since the text field was last empty, which means that the text was
+     * only used to find it.
      */
-    private var searched: String? = null
+    private var hasTapped = false
 
     private val songs: List<Song> by lazy {
         val library = musicRepository.library
@@ -78,7 +79,8 @@ class GenreEditDialog : ViewBindingMaterialDialogFragment<DialogGenreEditBinding
                 if (songs.size > 1) getString(R.string.fmt_edit_genres_songs, songs.size)
                 else getString(R.string.lbl_edit_genres),
             )
-            .setPositiveButton(R.string.lbl_ok) { _, _ -> apply() }
+            // Set in onStart, as the dialog has to stay open if the typed text is unclear.
+            .setPositiveButton(R.string.lbl_ok, null)
         if (songs.any { genreRepository.isEdited(it) }) {
             builder.setNeutralButton(R.string.lbl_moods_reset) { _, _ ->
                 musicModel.editGenres(songs, null)
@@ -126,7 +128,11 @@ class GenreEditDialog : ViewBindingMaterialDialogFragment<DialogGenreEditBinding
         genres.forEach { addChip(it) }
 
         binding.genreAdd.setOnClickListener { addTyped() }
-        binding.genreNew.doAfterTextChanged { narrow(it?.toString().orEmpty()) }
+        binding.genreNew.doAfterTextChanged {
+            if (it.isNullOrBlank()) hasTapped = false
+            binding.genreNewContainer.error = null
+            narrow(it?.toString().orEmpty())
+        }
         binding.genreNew.setOnEditorActionListener { _, actionId, _ ->
             if (actionId == EditorInfo.IME_ACTION_DONE) {
                 addTyped()
@@ -137,16 +143,23 @@ class GenreEditDialog : ViewBindingMaterialDialogFragment<DialogGenreEditBinding
         }
     }
 
+    override fun onStart() {
+        super.onStart()
+        (requireDialog() as AlertDialog).getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+            if (apply()) dismiss()
+        }
+    }
+
     override fun onSaveInstanceState(outState: Bundle) {
         super.onSaveInstanceState(outState)
-        outState.putString(KEY_SEARCHED, searched)
+        outState.putBoolean(KEY_TAPPED, hasTapped)
         outState.putStringArray(KEY_NEW, genres.filter { it.isNew }.map { it.name }.toTypedArray())
         outState.putStringArray(KEY_NAMES, genres.map { it.name }.toTypedArray())
         outState.putIntArray(KEY_STATES, genres.map { it.state.ordinal }.toIntArray())
     }
 
     private fun restore(state: Bundle) {
-        searched = state.getString(KEY_SEARCHED)
+        hasTapped = state.getBoolean(KEY_TAPPED)
         for (name in state.getStringArray(KEY_NEW).orEmpty()) {
             genres.add(GenreChoice(name, 0, State.NONE, State.ALL, isNew = true))
         }
@@ -203,7 +216,7 @@ class GenreEditDialog : ViewBindingMaterialDialogFragment<DialogGenreEditBinding
         bindChip(chip, choice)
         chip.setOnClickListener {
             choice.state = choice.next()
-            searched = typed()
+            hasTapped = typed().isNotEmpty()
             bindChip(chip, choice)
         }
         binding.genreChips.addView(chip, index)
@@ -217,16 +230,22 @@ class GenreEditDialog : ViewBindingMaterialDialogFragment<DialogGenreEditBinding
         )
     }
 
-    private fun apply() {
-        // Text that was typed but not added yet counts too, unless it was only used to find a
-        // genre.
-        if (typed() != searched) {
-            addTyped()
+    /** Save the genres. Returns false if the user has to decide about the typed text first. */
+    private fun apply(): Boolean {
+        val onAll = genres.filter { it.state == State.ALL }
+        when (TypedGenre.of(typed(), genres.map { it.name }, onAll.map { it.name }, hasTapped)) {
+            TypedGenre.IGNORE -> {}
+            TypedGenre.ADD -> addTyped()
+            TypedGenre.UNCLEAR -> {
+                requireBinding().genreNewContainer.error = getString(R.string.err_genre_unclear)
+                return false
+            }
         }
         val add = genres.filter { it.state == State.ALL && it.state != it.initial }
         val remove = genres.filter { it.state == State.NONE && it.state != it.initial }
         val change = NameChange(add.map { it.name }, remove.mapTo(mutableSetOf()) { it.name })
         musicModel.editGenres(songs, change)
+        return true
     }
 
     private fun Song.genreNames() = genres.mapNotNull { (it.name as? Name.Known)?.raw }
@@ -262,7 +281,7 @@ class GenreEditDialog : ViewBindingMaterialDialogFragment<DialogGenreEditBinding
     companion object {
         const val TAG = "GenreEditDialog"
         private const val ARG_SONG_UIDS = "song_uids"
-        private const val KEY_SEARCHED = "searched"
+        private const val KEY_TAPPED = "tapped"
         private const val KEY_NEW = "new_genres"
         private const val KEY_NAMES = "genre_names"
         private const val KEY_STATES = "genre_states"
