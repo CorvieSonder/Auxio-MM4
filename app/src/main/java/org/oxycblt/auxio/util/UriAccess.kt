@@ -21,7 +21,11 @@ package org.oxycblt.auxio.util
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
+import org.oxycblt.auxio.music.MusicSettingsImpl
 import timber.log.Timber as L
+
+/** What the jobs running in [withUriAccess] use. */
+private val uses = SharedUse<Uri>()
 
 /**
  * Run [block], which reads or writes the file or folder at [uri] that the user picked, and keep
@@ -33,25 +37,38 @@ import timber.log.Timber as L
  * stays.
  */
 suspend fun <T> Context.withUriAccess(uri: Uri, block: suspend () -> T): T {
+    uses.start(uri) { takeAccess(uri) }
+    return try {
+        block()
+    } finally {
+        uses.end(uri) { releaseAccess(uri, it) }
+    }
+}
+
+/** Make the access to [uri] a lasting one. Returns the permissions that were not lasting before. */
+private fun Context.takeAccess(uri: Uri): Int {
     val held = contentResolver.persistedUriPermissions.find { it.uri == uri }
     var added = 0
     if (held?.isReadPermission != true) added = added or Intent.FLAG_GRANT_READ_URI_PERMISSION
     if (held?.isWritePermission != true) added = added or Intent.FLAG_GRANT_WRITE_URI_PERMISSION
-    if (added == 0) return block()
-    try {
+    if (added == 0) return 0
+    return try {
         contentResolver.takePersistableUriPermission(uri, added)
+        added
     } catch (e: SecurityException) {
         // Not every storage app offers this. It still works while the screen is open.
         L.w("Unable to keep access to $uri: $e")
-        return block()
+        0
     }
-    return try {
-        block()
-    } finally {
-        try {
-            contentResolver.releasePersistableUriPermission(uri, added)
-        } catch (e: SecurityException) {
-            L.w("Unable to give back access to $uri: $e")
-        }
+}
+
+/** Give back the permissions [added] by [takeAccess]. */
+private fun Context.releaseAccess(uri: Uri, added: Int) {
+    // It may have become a music folder in the meantime, which relies on this access.
+    if (MusicSettingsImpl(this).safQuery.source.any { it.uri == uri }) return
+    try {
+        contentResolver.releasePersistableUriPermission(uri, added)
+    } catch (e: SecurityException) {
+        L.w("Unable to give back access to $uri: $e")
     }
 }
