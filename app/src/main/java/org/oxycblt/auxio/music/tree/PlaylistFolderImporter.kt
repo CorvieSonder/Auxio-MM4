@@ -28,6 +28,7 @@ import kotlinx.coroutines.withContext
 import org.oxycblt.auxio.music.MusicRepository
 import org.oxycblt.auxio.music.tree.PlaylistDocuments.isPlaylistFile
 import org.oxycblt.auxio.music.tree.PlaylistDocuments.stemOf
+import org.oxycblt.auxio.util.withUriAccess
 import org.oxycblt.musikr.Library
 import org.oxycblt.musikr.Playlist
 import org.oxycblt.musikr.Song
@@ -142,6 +143,14 @@ constructor(
      * @return The [Result], or null if nothing could be imported.
      */
     suspend fun import(
+        scan: Scan,
+        selected: List<PlaylistDocument>,
+        wrap: Boolean,
+        parent: Playlist?,
+    ): Result? =
+        context.withUriAccess(scan.treeUri) { importSelected(scan, selected, wrap, parent) }
+
+    private suspend fun importSelected(
         scan: Scan,
         selected: List<PlaylistDocument>,
         wrap: Boolean,

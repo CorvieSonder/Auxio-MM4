@@ -26,6 +26,7 @@ import dagger.hilt.android.qualifiers.ApplicationContext
 import javax.inject.Inject
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import org.oxycblt.auxio.util.withUriAccess
 import org.oxycblt.musikr.Music
 import org.oxycblt.musikr.Playlist
 import org.oxycblt.musikr.playlist.ExportConfig
@@ -61,6 +62,13 @@ constructor(
         treeUri: Uri,
         config: ExportConfig,
         replace: Boolean = false,
+    ): Int? = context.withUriAccess(treeUri) { write(playlist, treeUri, config, replace) }
+
+    private suspend fun write(
+        playlist: Playlist,
+        treeUri: Uri,
+        config: ExportConfig,
+        replace: Boolean,
     ): Int? {
         return try {
             val rootId = DocumentsContract.getTreeDocumentId(treeUri)

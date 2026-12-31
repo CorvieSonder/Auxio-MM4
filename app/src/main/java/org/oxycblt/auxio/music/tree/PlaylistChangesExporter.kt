@@ -28,6 +28,7 @@ import java.io.File
 import java.util.UUID
 import javax.inject.Inject
 import org.oxycblt.auxio.music.MusicRepository
+import org.oxycblt.auxio.util.withUriAccess
 import org.oxycblt.musikr.playlist.ExportConfig
 import org.oxycblt.musikr.playlist.ExternalPlaylistManager
 import timber.log.Timber as L
@@ -62,7 +63,9 @@ constructor(
      * Write the changes into a "changes" folder inside the document tree at [treeUri], replacing
      * the playlist files of an earlier one.
      */
-    suspend fun export(treeUri: Uri): Result? {
+    suspend fun export(treeUri: Uri): Result? = context.withUriAccess(treeUri) { write(treeUri) }
+
+    private suspend fun write(treeUri: Uri): Result? {
         return try {
             val library = musicRepository.library ?: return null
             val resolver = context.contentResolver

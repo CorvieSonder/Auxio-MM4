@@ -25,6 +25,7 @@ import javax.inject.Inject
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.oxycblt.auxio.music.MusicRepository
+import org.oxycblt.auxio.util.withUriAccess
 import org.oxycblt.musikr.Library
 import org.oxycblt.musikr.Music
 import org.oxycblt.musikr.Playlist
@@ -375,7 +376,10 @@ constructor(
     /**
      * Apply [plan], handling conflicts by [choice] and deleting its missing playlists if [delete].
      */
-    suspend fun apply(plan: Plan, choice: ConflictChoice, delete: Boolean): Result? {
+    suspend fun apply(plan: Plan, choice: ConflictChoice, delete: Boolean): Result? =
+        context.withUriAccess(plan.scan.treeUri) { applyPlan(plan, choice, delete) }
+
+    private suspend fun applyPlan(plan: Plan, choice: ConflictChoice, delete: Boolean): Result? {
         return try {
             val applier = Applier(choice)
             val parent = plan.parentUid?.let { musicRepository.library?.findPlaylist(it) }
