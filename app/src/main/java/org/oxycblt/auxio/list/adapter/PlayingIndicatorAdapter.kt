@@ -45,7 +45,7 @@ abstract class PlayingIndicatorAdapter<T, VH : RecyclerView.ViewHolder>(
             holder.updatePlayingIndicator(getItem(position) == currentItem, isPlaying)
         }
 
-        if (payloads.isEmpty() || PAYLOAD_REDRAW in payloads) {
+        if (isFullBind(payloads)) {
             // Not updating any indicator-specific attributes, so delegate to the concrete
             // adapter (actually bind the item)
             onBindViewHolder(holder, position)
@@ -113,6 +113,14 @@ abstract class PlayingIndicatorAdapter<T, VH : RecyclerView.ViewHolder>(
     fun redraw() {
         notifyItemRangeChanged(0, itemCount, PAYLOAD_REDRAW)
     }
+
+    /**
+     * Whether an item has to be bound completely, for adapters that bind items on their own.
+     *
+     * @param payloads The payloads given to [onBindViewHolder].
+     */
+    protected fun isFullBind(payloads: List<Any>) =
+        payloads.isEmpty() || PAYLOAD_REDRAW in payloads
 
     /** A [RecyclerView.ViewHolder] that can display a playing indicator. */
     abstract class ViewHolder(root: View) : RecyclerView.ViewHolder(root) {
